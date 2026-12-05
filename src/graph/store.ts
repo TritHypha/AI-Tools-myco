@@ -397,16 +397,26 @@ async function verifyBinaryMarker(
       const length = Math.min(8000, before.size);
       const buffer = Buffer.alloc(length);
       let bytesRead = 0;
+      let binary = false;
       while (bytesRead < length) {
-        const result = await handle.read(buffer, bytesRead, length - bytesRead, bytesRead);
+        // A real zero byte is sufficient evidence. Try a small prefix first so
+        // image-heavy indexes do not spend the entire budget on proven markers.
+        const end = bytesRead < 256 ? Math.min(256, length) : length;
+        const start = bytesRead;
+        const result = await handle.read(buffer, start, end - start, start);
         if (result.bytesRead === 0) break;
         bytesRead += result.bytesRead;
+        // Never inspect the zero-filled, unread tail of the allocated buffer.
+        if (looksBinary(buffer.subarray(start, bytesRead))) {
+          binary = true;
+          break;
+        }
       }
       const after = await handle.stat();
-      if (bytesRead !== length || after.size !== before.size || after.mtimeMs !== before.mtimeMs) {
+      if ((!binary && bytesRead !== length) || after.size !== before.size || after.mtimeMs !== before.mtimeMs) {
         return { valid: false, bytesRead };
       }
-      return { valid: looksBinary(buffer), bytesRead };
+      return { valid: binary, bytesRead };
     } finally {
       await handle.close();
     }

@@ -68,6 +68,12 @@ separate. A single isolated regex operation still has a **250 ms** deadline;
 pattern refusal, line/file-size limits and result caps are unchanged.
 Reaching a limit still reports incomplete coverage, never a verified absence.
 
+When loading a saved index, binary markers are rechecked against the source file.
+The reader tries a 256-byte prefix, then the rest of the first 8,000 bytes if
+needed, stopping once an observed zero byte proves the marker. It retains path
+and metadata checks, a 16,384-marker ceiling and a 64 MiB validation read budget;
+an index that exceeds those bounds is refused.
+
 ## Features
 
 - **Graph index** — files and terms are nodes; `file --contains--> term` are

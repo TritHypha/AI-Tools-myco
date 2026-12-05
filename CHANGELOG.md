@@ -12,6 +12,13 @@ that the silence was the defect, not the narrowing.
 
 ## [Unreleased]
 
+### Fixed
+
+- Image-heavy indexes can reload without spending the entire binary-validation
+  byte budget on files already proven binary. Validation reads a 256-byte prefix
+  first and stops on an observed zero byte within the original 8,000-byte window.
+  Path and metadata checks, the marker ceiling and the 64 MiB read budget remain.
+
 ### Added
 
 - **Content drift in `myco check` (MYCO-HARD-1c, 2026-10-31).** New check
