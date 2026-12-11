@@ -14,6 +14,10 @@ that the silence was the defect, not the narrowing.
 
 ### Fixed
 
+- Sharded caches larger than 128 MiB in total now save and reload. The 128 MiB
+  limit applies to each encoded shard, manifest or legacy index, rather than
+  their sum. Digest, count, containment and binary-marker checks remain in force.
+
 - Image-heavy indexes can reload without spending the entire binary-validation
   byte budget on files already proven binary. Validation reads a 256-byte prefix
   first and stops on an observed zero byte within the original 8,000-byte window.

@@ -203,10 +203,12 @@ bodies.
 The index lives in `.myco/index.json` at the root you search. Only the *forward*
 index (each file → its term counts) is written; the inverted and filename
 indexes are rebuilt in memory on load, which is what makes incremental
-re-indexing cheap. There is no fixed whole-root file-count, term-edge, or index
-byte ceiling. The closed record contract still bounds each path, each term, and
-the number of terms stored for one file; the OS can still fail a read, write,
-or allocation when resources are exhausted. The file is untrusted input:
+re-indexing cheap. Shards have no combined term-edge or byte ceiling. Each
+encoded cache file (a shard, manifest, or legacy index) is limited to 128 MiB;
+the default record contract admits up to 250,000 files. Sharding lets larger
+corpora persist without raising the limit on a single allocation. The closed
+record contract still validates each path and term. The OS can still fail a
+read, write, or allocation when resources are exhausted. The file is untrusted input:
 Myco requires canonical root-relative paths, rejects duplicate identities, and
 refuses a symlinked index that resolves outside the root. See
 [DESIGN.md](DESIGN.md) for the full model.

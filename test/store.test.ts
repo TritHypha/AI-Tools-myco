@@ -231,12 +231,12 @@ test("a symlinked index directory cannot redirect cache reads outside the root",
   }
 });
 
-test("cache loading refuses aggregate bytes above the admission budget before reading them", async (t) => {
+test("cache loading refuses an individual file above the admission budget before reading it", async (t) => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "myco-cache-byte-cap-"));
   const requested = path.join(root, ".myco", "index.json");
-  let readAttempted = false;
+  let openAttempted = false;
   const lstat = fs.lstat.bind(fs);
-  const readFile = fs.readFile.bind(fs);
+  const open = fs.open.bind(fs);
   try {
     await writeIndex(root, validIndex());
     t.mock.method(fs, "lstat", async (...args: Parameters<typeof fs.lstat>) => {
@@ -244,13 +244,13 @@ test("cache loading refuses aggregate bytes above the admission budget before re
       if (String(args[0]) === requested) stat.size = 128 * 1024 * 1024 + 1;
       return stat;
     });
-    t.mock.method(fs, "readFile", async (...args: Parameters<typeof fs.readFile>) => {
-      if (String(args[0]) === requested) readAttempted = true;
-      return readFile(...args);
+    t.mock.method(fs, "open", async (...args: Parameters<typeof fs.open>) => {
+      if (String(args[0]) === requested) openAttempted = true;
+      return open(...args);
     });
 
     assert.equal((await loadGraphOutcome(root)).status, "rejected");
-    assert.equal(readAttempted, false, "oversize cache bytes must be rejected before allocation");
+    assert.equal(openAttempted, false, "oversize cache bytes must be rejected before open or allocation");
   } finally {
     t.mock.restoreAll();
     await fs.rm(root, { recursive: true, force: true });

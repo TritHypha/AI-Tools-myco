@@ -26,6 +26,8 @@ import { looksBinary } from "../util/binary.ts";
 const FORMAT = 1;
 export const INDEX_DIR = ".myco";
 export const INDEX_FILE = "index.json";
+// Per encoded cache file, not the sum of a sharded index. Keep individual
+// allocation/JSON reads bounded while allowing complete larger corpora to persist.
 export const MAX_STORED_INDEX_BYTES = 128 * 1024 * 1024;
 export const MAX_STORED_INDEX_FILES = MAX_INDEX_FILES;
 // Sharded layout (written when the index exceeds one shard's budget): a manifest
@@ -231,6 +233,8 @@ export async function saveGraph(
     throw new Error("MYCO-CACHE-PATH: index directory resolves outside the root");
   }
   const shards = planShards(validated.files, budget);
+  // The loader bounds manifest entries separately from reconstructed files.
+  if (shards.length > MAX_STORED_INDEX_FILES) return { written: false, reason: "resource-limit" };
   const existing = await fs.readdir(dir).catch(() => [] as string[]);
   if (shards.length <= 1) {
     // Fits one shard: keep the legacy single-file layout (format 1).
@@ -247,13 +251,11 @@ export async function saveGraph(
   }
   const entries: ManifestEntry[] = [];
   const shardTexts: string[] = [];
-  let shardBytes = 0;
   for (let i = 0; i < shards.length; i += 1) {
     const name = shardName(i);
     const text = JSON.stringify({ format: SHARD_FORMAT, kind: "myco-shard", index: i, files: shards[i] });
     const bytes = Buffer.byteLength(text, "utf8");
-    shardBytes += bytes;
-    if (shardBytes > MAX_STORED_INDEX_BYTES) return { written: false, reason: "resource-limit" };
+    if (bytes > MAX_STORED_INDEX_BYTES) return { written: false, reason: "resource-limit" };
     shardTexts.push(text);
     entries.push({
       name,
@@ -272,8 +274,7 @@ export async function saveGraph(
     shards: entries,
   };
   const manifestText = JSON.stringify(manifest);
-  const totalBytes = Buffer.byteLength(manifestText, "utf8") + shardBytes;
-  if (totalBytes > MAX_STORED_INDEX_BYTES) return { written: false, reason: "resource-limit" };
+  if (Buffer.byteLength(manifestText, "utf8") > MAX_STORED_INDEX_BYTES) return { written: false, reason: "resource-limit" };
   for (let i = 0; i < shardTexts.length; i += 1) {
     await atomicWrite(dir, entries[i]!.name, shardTexts[i]!);
   }
@@ -429,7 +430,6 @@ async function verifyBinaryMarker(
 async function readIndexFile(
   root: string,
   name: string,
-  budget: { usedBytes: number },
 ): Promise<{ status: "ok"; bytes: Buffer } | { status: "absent" | "rejected" }> {
   try {
     const requested = path.join(root, INDEX_DIR, name);
@@ -447,7 +447,7 @@ async function readIndexFile(
     if (!stat.isFile() || stat.isSymbolicLink() || !Number.isSafeInteger(stat.size) || stat.size < 0) {
       return { status: "rejected" };
     }
-    if (stat.size > MAX_STORED_INDEX_BYTES - budget.usedBytes) return { status: "rejected" };
+    if (stat.size > MAX_STORED_INDEX_BYTES) return { status: "rejected" };
     const handle = await fs.open(requested, "r");
     try {
       const opened = await handle.stat();
@@ -465,7 +465,6 @@ async function readIndexFile(
       if (bytesRead !== opened.size || after.size !== opened.size || after.mtimeMs !== opened.mtimeMs) {
         return { status: "rejected" };
       }
-      budget.usedBytes += bytesRead;
       return { status: "ok", bytes: buffer.subarray(0, bytesRead) };
     } finally {
       await handle.close();
@@ -487,11 +486,10 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 async function readStoredIndex(
   root: string,
 ): Promise<{ status: "ok"; value: unknown } | { status: "absent" | "rejected" }> {
-  const budget = { usedBytes: 0 };
-  const manifestRead = await readIndexFile(root, MANIFEST_FILE, budget);
+  const manifestRead = await readIndexFile(root, MANIFEST_FILE);
   if (manifestRead.status === "rejected") return manifestRead;
   if (manifestRead.status !== "ok") {
-    const legacy = await readIndexFile(root, INDEX_FILE, budget);
+    const legacy = await readIndexFile(root, INDEX_FILE);
     if (legacy.status !== "ok") return legacy;
     try {
       return { status: "ok", value: JSON.parse(legacy.bytes.toString("utf8")) as unknown };
@@ -527,7 +525,7 @@ async function readStoredIndex(
       || !Number.isSafeInteger(entry.pieces)
       || !Number.isSafeInteger(entry.terms)
     ) return { status: "rejected" };
-    const shardRead = await readIndexFile(root, entry.name, budget);
+    const shardRead = await readIndexFile(root, entry.name);
     // A MISSING shard is never "absent": the manifest says it exists.
     if (shardRead.status !== "ok") return { status: "rejected" };
     const bytes = shardRead.bytes;
