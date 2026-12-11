@@ -1,0 +1,44 @@
+{
+  "state": "PASS for exact bounded candidate",
+  "nonAuthorizing": true,
+  "baseCommit": "c00caaa3fe24efc6725524be51adaf6a44e8b519",
+  "candidateFiles": [
+    {
+      "owner": "myco",
+      "path": "src/graph/store.ts",
+      "sha256": "7d099011d1478e87fcdbbea2f09143fac8ff746ffa616b4496a75caa4ee1ac82"
+    },
+    {
+      "owner": "myco",
+      "path": "test/store-binary-marker-count.test.ts",
+      "sha256": "f6c5add8e3ae7e2beb3acd8258bf6a50c00858f4ddce8c6c4ee1a9f6f8316203"
+    },
+    {
+      "owner": "myco",
+      "path": "README.md",
+      "sha256": "85a925e5571dc455b91bb68bc95edd84cd8fc63eb185835f2775c75bbdfffae7"
+    }
+  ],
+  "reviewer": "Independent Astra session; earlier cache participation disclosed; not this fix author.",
+  "completePrivateReviewSHA256": "2a9b30269ffcc205a07c2da6961310b494f2335da3e846ea3b6b1d51578acb5d",
+  "completePrivateReceiptSHA256": "b577f0fe1dc9faf5a152303ea3fbc71ac00108295676827aa7c82c6400c604f3",
+  "checks": {
+    "fullSuite": {
+      "exit": 0,
+      "pass": 252,
+      "platformSkips": 4,
+      "fail": 0
+    },
+    "buildExit": 0,
+    "oldReaderPositiveFixtureExit": 1,
+    "skipTailMutantNegativeFixtureExit": 1,
+    "compiledOwnerControlledCorpusReloadExit": 0
+  },
+  "limits": [
+    "250000total cache files",
+    "64MiB binary-revalidation admission budget; checked after each file read",
+    "128MiB per encoded file",
+    "100GB aggregate persisted cache roof"
+  ],
+  "publication": "No release or push authorization from this review."
+}

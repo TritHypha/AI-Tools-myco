@@ -46,7 +46,8 @@ export const MAX_STORED_INDEX_FILES = MAX_INDEX_FILES;
 // verifies EVERY shard and fails closed (rejected) on any mismatch or absence.
 export const MANIFEST_FILE = "index-manifest.json";
 export const SHARD_FORMAT = 2;
-const MAX_BINARY_MARKERS = 16_384;
+// Binary records share the canonical MAX_INDEX_FILES admission bound with all
+// other records. A smaller reader-only count cap would reject valid saved graphs.
 const MAX_BINARY_REVALIDATION_BYTES = 64 * 1024 * 1024;
 export interface ShardBudget { maxEntries: number; maxChars: number; }
 export const DEFAULT_SHARD_BUDGET: Readonly<ShardBudget> = Object.freeze({
@@ -338,11 +339,9 @@ export async function loadGraphOutcome(
   const data = validateStoredIndex(decoded);
   if (data === null) return { status: "rejected" };
 
-  let binaryMarkers = 0;
   let binaryBytes = 0;
   for (const file of data.files) {
     if (file.k !== "b") continue;
-    if (++binaryMarkers > MAX_BINARY_MARKERS) return { status: "rejected" };
     const check = await verifyBinaryMarker(root, file);
     if (!check.valid || binaryBytes + check.bytesRead > MAX_BINARY_REVALIDATION_BYTES) {
       return { status: "rejected" };

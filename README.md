@@ -71,8 +71,9 @@ Reaching a limit still reports incomplete coverage, never a verified absence.
 When loading a saved index, binary markers are rechecked against the source file.
 The reader tries a 256-byte prefix, then the rest of the first 8,000 bytes if
 needed, stopping once an observed zero byte proves the marker. It retains path
-and metadata checks, a 16,384-marker ceiling and a 64 MiB validation read budget;
-an index that exceeds those bounds is refused.
+and metadata checks and a 64 MiB validation read budget. Binary markers share
+the same 250,000-file admission bound as every stored record; there is no smaller
+binary-only count ceiling. An index that exceeds the validation budget is refused.
 
 ## Features
 
