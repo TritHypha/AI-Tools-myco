@@ -14,6 +14,10 @@ that the silence was the defect, not the narrowing.
 
 ### Fixed
 
+- The active sharded graph now has an owner-requested 100 GB decimal roof,
+  shared by writer and reader. Callers can lower it, oversized writes leave
+  the previous cache intact, and equality at the read-byte boundary is admitted.
+
 - Sharded caches larger than 128 MiB in total now save and reload. The 128 MiB
   limit applies to each encoded shard, manifest or legacy index, rather than
   their sum. Digest, count, containment and binary-marker checks remain in force.

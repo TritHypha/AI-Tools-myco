@@ -200,10 +200,15 @@ the direct-verification set. `myco index` names the affected root-relative paths
 `myco status` reports aggregate counts. Neither command prints omitted term
 bodies.
 
-The index lives in `.myco/index.json` at the root you search. Only the *forward*
+The cache lives under `.myco/` at the root you search. A small legacy index uses
+`index.json`; a sharded index uses `index-manifest.json` and `index-NNN.json`
+files. Only the *forward*
 index (each file → its term counts) is written; the inverted and filename
 indexes are rebuilt in memory on load, which is what makes incremental
-re-indexing cheap. Shards have no combined term-edge or byte ceiling. Each
+re-indexing cheap. The active encoded graph (manifest plus shards) has a
+100 GB total roof (100,000,000,000 bytes), checked by both writer and reader.
+Programmatic callers can request a smaller total budget, but cannot raise this
+roof. There is no combined term-edge ceiling. Each
 encoded cache file (a shard, manifest, or legacy index) is limited to 128 MiB;
 the default record contract admits up to 250,000 files. Sharding lets larger
 corpora persist without raising the limit on a single allocation. The closed

@@ -239,8 +239,9 @@ forward/inverted split already supports adding a second edge type.
 ## 10. Known limitations (honest)
 
 - **In-memory JSON index.** Fine for typical repos; a very large tree will want a
-  columnar/binary store and streaming. Shards have no combined edge or byte
-  threshold; each encoded cache file is limited to 128 MiB and the default
+  columnar/binary store and streaming. The combined manifest and shard bytes
+  have a 100 GB decimal roof; programmatic callers may lower that budget.
+  Each encoded cache file is limited to 128 MiB and the default
   record contract admits 250,000 files. The complete graph still consumes
   process memory, and available disk and OS resources can be exhausted. A resource failure
   is not converted into a smaller or incomplete successful index.
