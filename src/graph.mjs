@@ -6,6 +6,7 @@
 import * as path from "node:path";
 import { isCodeLanguage, isDocLanguage } from "./parser.mjs";
 import { traceWasmToFungi } from "./wasm-trace.mjs";
+import { traceHostWiring, wiringSourceKind } from "./host-wiring.mjs";
 
 const RESOLVE_EXTS = [
   "", ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs",
@@ -169,18 +170,25 @@ export function buildGraph(files) {
 
   // 2b. Host .mjs -> compiled .wasm -> .fungi source tracing
   const wasmTrace = traceWasmToFungi(files);
+  const wasmSources = new Map();
+  for (const f of files) {
+    const compiled = f.relations.compiledFrom || [];
+    if (compiled.length) wasmSources.set(f.path, { sources: compiled.map((c) => c.target), basis: compiled[0].basis });
+  }
+  traceHostWiring(files, wasmSources);
 
   // 3. Assign wiring / connectivity status
   for (const f of files) {
     const isDoc = isDocLanguage(f.language);
     const isCode = isCodeLanguage(f.language);
+    const strictWiring = /\.(fungi|gate|wasm)$/i.test(f.path);
     const prodDependents = f.relations.dependents.filter((depPath) => {
       const node = byPath.get(depPath);
-      return node && node.status !== "test";
+      return node && node.status !== "test" && (!strictWiring || wiringSourceKind(node) === "production");
     });
     const testDependents = f.relations.dependents.filter((depPath) => {
       const node = byPath.get(depPath);
-      return node && node.status === "test";
+      return node && (node.status === "test" || (strictWiring && wiringSourceKind(node) === "test"));
     });
 
     if (isDoc) {

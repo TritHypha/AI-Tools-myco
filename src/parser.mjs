@@ -4,6 +4,7 @@
 
 import * as path from "node:path";
 import { fileDeprecationLine } from "./deprecation.mjs";
+import { extractHostWiring, extractManifestPins } from "./host-wiring.mjs";
 
 const EXT_LANG = new Map([
   [".fungi", "fungi"],
@@ -172,7 +173,7 @@ export function parseFile(relPath, content) {
         const kind = m[1] ? m[1] + " " + m[2] : m[2];
         pushUnique(symbols, symSeen, kind + ":" + m[3], { name: m[3], kind, line: lineNo, exported: /^(export|pub)\b/.test(trimmed) || m[2] === "flow" || m[2] === "gate" });
       }
-      if ((m = trimmed.match(/^(?:import|use|from)\s+['"]?([A-Za-z0-9_./@-]+)['"]?/))) {
+      if (!/^import\s+(?:plugin\b|type\s+[{*A-Za-z_]|[{*]|[A-Za-z_$][\w$-]*(?:\s*,\s*\{[^}]*\})?\s+from\s+)/.test(trimmed) && (m = trimmed.match(/^(?:import|use|from)\s+['"]?([A-Za-z0-9_./@-]+)['"]?/))) {
         pushUnique(imports, impSeen, m[1], { specifier: m[1], line: lineNo, kind: m[1].startsWith(".") ? "local" : "external" });
       }
     }
@@ -304,6 +305,25 @@ export function parseFile(relPath, content) {
     }
   }
 
+  if (isFungi) {
+    // Remove comments while preserving quoted paths and line numbers.
+    const clean = content.replace(/"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|\/\*[\s\S]*?\*\/|\/\/[^\n]*/g,
+      (s) => s.startsWith("/") ? s.replace(/[^\n]/g, " ") : s);
+    const patterns = [
+      /^[ \t]*import\s+(?:type\s+)?(?:\{[^}]*\}|\*\s+as\s+[\w$-]+|[A-Za-z_$][\w$-]*(?:\s*,\s*\{[^}]*\})?)\s+from\s*["']([^"'\n]+)["']/gm,
+      /^[ \t]*export\s+(?:type\s+)?(?:\{[^}]*\}|\*(?:\s+as\s+[\w$-]+)?)\s+from\s*["']([^"'\n]+)["']/gm,
+      /^[ \t]*import\s+plugin\s+(?:[A-Za-z_-]+\s+)*["']([^"'\n]+)["']/gm,
+    ];
+    for (const re of patterns) {
+      for (const m of clean.matchAll(re)) {
+        const spec = m[1];
+        const line = clean.slice(0, m.index).split("\n").length;
+        pushUnique(imports, impSeen, spec, { specifier: spec, line, kind: spec.startsWith(".") ? "local" : "external" }, Infinity);
+      }
+    }
+  }
+  const hostWiring = extractHostWiring(relPath, content, language) || extractManifestPins(relPath, content, language);
+
   // Extract package.json scripts/deps as structural signals if JSON
   let packageMeta = null;
   if (path.basename(relPath).toLowerCase() === "package.json") {
@@ -339,6 +359,7 @@ export function parseFile(relPath, content) {
     docPathRefs,
     wasmRefs,
     fungiRefs,
+    hostWiring,
     packageMeta,
     markers: {
       todoCount,

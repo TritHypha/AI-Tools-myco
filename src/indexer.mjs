@@ -11,7 +11,7 @@ import { CATEGORIES, CATEGORY_MAP } from "./taxonomy.mjs";
 import { discoverPlanes, readBranchPlane, walkDiskPlane } from "./planes.mjs";
 import { DEFAULT_MAX_FILE_BYTES, looksBinaryBuffer, sha256Hex } from "./security.mjs";
 
-export const SCHEMA_VERSION = 5; // 5: complete documentation references and findings
+export const SCHEMA_VERSION = 6; // 6: named .fungi imports and host file wiring
 export const INDEX_DIR_NAME = ".mycomap";
 const BT = String.fromCharCode(96);
 const FENCE = BT + BT + BT;
@@ -51,6 +51,7 @@ function buildFileRecord(meta, parsed, classification) {
     docPathRefs: parsed.docPathRefs,
     wasmRefs: parsed.wasmRefs || [],
     fungiRefs: parsed.fungiRefs || [],
+    ...(parsed.hostWiring ? { hostWiring: parsed.hostWiring } : {}),
     artifactKind: classification.artifactKind ?? null,
     artifact: Boolean(meta.artifact),
   };
