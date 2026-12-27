@@ -1,0 +1,8 @@
+{
+  "out": "/mnt/c/Users/<USER>/myco-review",
+  "repos": [
+    { "path": "/mnt/c/Users/<USER>/Documents/GitHub/project-a" },
+    { "path": "/mnt/c/Users/<USER>/Documents/GitHub/project-b", "name": "b", "indexArgs": ["--vendored"] },
+    { "path": "/mnt/c/Users/<USER>/Documents/GitHub/project-c", "index": false, "rules": "/mnt/c/Users/<USER>/myco-rules.json" }
+  ]
+}

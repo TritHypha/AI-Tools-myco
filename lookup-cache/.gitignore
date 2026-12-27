@@ -1,0 +1,9 @@
+.lookup-cache/
+node_modules/
+*.log
+
+# companion app caches and private durable R&D data
+.mycomap/
+.docgen/
+.lookupcache/
+.lookup-cache-pending/

@@ -1,0 +1,19 @@
+{
+  "name": "docgen",
+  "version": "0.1.0",
+  "description": "Deterministic offline documentation indexer and generator",
+  "type": "module",
+  "bin": {
+    "docgen": "./bin/docgen.mjs"
+  },
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "test": "node --test tests/docgen.test.mjs tests/cache-exclusions.test.mjs"
+  },
+  "license": "Apache-2.0"
+}

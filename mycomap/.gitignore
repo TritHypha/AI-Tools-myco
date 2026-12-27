@@ -1,0 +1,14 @@
+node_modules/
+.mycomap/
+.myco/
+*.log
+.DS_Store
+Thumbs.db
+tmp/
+coverage/
+
+# companion app caches and private durable R&D data
+.docgen/
+.lookup-cache/
+.lookupcache/
+.lookup-cache-pending/
