@@ -53,6 +53,10 @@ node bin/mycomap.mjs search "" /path/to/project --category service-auth --wiring
 # Compare two planes/branches/worktrees
 node bin/mycomap.mjs compare main feature-x /path/to/project
 
+# Comparison reports inferred moved folders and files separately. Folders match
+# by shared relative paths even when contents changed, including splits across
+# several destinations. Ambiguous matches remain unmatched; --json lists all files.
+
 # Check staleness and doc-vs-code drift
 node bin/mycomap.mjs stale /path/to/project
 

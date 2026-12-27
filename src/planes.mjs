@@ -3,6 +3,7 @@
 //   Y = local Git branches (read directly from Git objects via ls-tree + cat-file, NEVER checked out)
 //   Z = Git worktrees (discovered via git worktree list --porcelain, read on disk including uncommitted files)
 
+import { detectMoves } from "./moved-files.mjs";
 import { execFile, spawn } from "node:child_process";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
@@ -453,8 +454,8 @@ export function compareTargets(targetA, targetB) {
   const mapA = new Map(targetA.files.map((f) => [f.path, f]));
   const mapB = new Map(targetB.files.map((f) => [f.path, f]));
 
-  const onlyInA = [];
-  const onlyInB = [];
+  let onlyInA = [];
+  let onlyInB = [];
   const changed = [];
 
   for (const [p, fa] of mapA) {
@@ -491,6 +492,16 @@ export function compareTargets(targetA, targetB) {
     }
   }
 
+  const moves = detectMoves(
+    onlyInA.map((f) => mapA.get(f.path)),
+    onlyInB.map((f) => mapB.get(f.path)),
+  );
+  const movedFrom = new Set(moves.moved.map((m) => m.from));
+  const movedTo = new Set(moves.moved.map((m) => m.to));
+  const unchanged = mapA.size - onlyInA.length - changed.length;
+  onlyInA = onlyInA.filter((f) => !movedFrom.has(f.path));
+  onlyInB = onlyInB.filter((f) => !movedTo.has(f.path));
+
   return {
     targetA: { plane: targetA.plane, name: targetA.name, branch: targetA.branch, commit: targetA.commit },
     targetB: { plane: targetB.plane, name: targetB.name, branch: targetB.branch, commit: targetB.commit },
@@ -498,10 +509,16 @@ export function compareTargets(targetA, targetB) {
       onlyInA: onlyInA.length,
       onlyInB: onlyInB.length,
       changed: changed.length,
-      unchanged: mapA.size - onlyInA.length - changed.length,
+      unchanged,
+      moved: moves.moved.length,
+      movedFolders: moves.movedFolders.length,
+      ambiguousMoves: moves.ambiguousMoves.length,
     },
     onlyInA,
     onlyInB,
     changed,
+    movedFolders: moves.movedFolders,
+    moved: moves.moved,
+    ambiguousMoves: moves.ambiguousMoves,
   };
 }

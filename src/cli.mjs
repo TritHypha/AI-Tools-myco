@@ -184,7 +184,16 @@ export async function runCli(argv = process.argv.slice(2)) {
     if (values.json) {
       console.log(JSON.stringify(diff, null, 2));
     } else {
-      console.log("Compare " + tA.id + " vs " + tB.id + ": onlyInA=" + diff.summary.onlyInA + " onlyInB=" + diff.summary.onlyInB + " changed=" + diff.summary.changed + " unchanged=" + diff.summary.unchanged);
+      console.log("Compare " + tA.id + " vs " + tB.id + ": onlyInA=" + diff.summary.onlyInA + " onlyInB=" + diff.summary.onlyInB + " changed=" + diff.summary.changed + " unchanged=" + diff.summary.unchanged + " moved=" + diff.summary.moved);
+      for (const f of diff.movedFolders) {
+        console.log("  [moved folder] " + f.from + "/ -> " + f.to + "/ (" + f.files + " files, " + f.identical + " identical, " + f.changed + " changed, " + f.unknownContent + " unknown content; INFERRED)");
+      }
+      for (const f of diff.moved.filter((m) => m.reason === "unique-identical-content").slice(0, 20)) {
+        console.log("  [moved file] " + f.from + " -> " + f.to + " (identical content; INFERRED)");
+      }
+      if (diff.ambiguousMoves.length) {
+        console.log("  " + diff.ambiguousMoves.length + " ambiguous move(s) left unmatched; use --json for details.");
+      }
       for (const f of diff.onlyInB.slice(0, 20)) {
         console.log("  [+B] " + f.path + " (" + f.category + (f.uncommitted ? ", UNCOMMITTED" : "") + ")");
       }
