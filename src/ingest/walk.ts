@@ -24,6 +24,7 @@
 import { execFileSync } from "node:child_process";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
+import { MYCOMAP_CACHE_DIR, assertNotMycomapCacheLocation, isMycomapCachePath, isMycomapCacheSegment } from "../util/mycomap-cache.ts";
 
 export interface FileMeta {
   relPath: string; // POSIX, relative to root
@@ -65,7 +66,7 @@ interface Rule {
 }
 
 // Directories we never descend into, regardless of ignore files.
-const ALWAYS_SKIP = new Set([".git", ".myco"]);
+const ALWAYS_SKIP = new Set([".git", ".myco", MYCOMAP_CACHE_DIR]);
 
 // Vendored-dependency dirs: skipped BY DEFAULT (overridable via includeVendored),
 // and always counted so the skip is visible. Unlike ALWAYS_SKIP (infrastructure,
@@ -197,7 +198,7 @@ export function gitTrackedPaths(root: string): Set<string> | undefined {
     return undefined;
   }
   const tracked = new Set<string>();
-  for (const p of out.toString("utf8").split("\0")) if (p !== "") tracked.add(p);
+  for (const p of out.toString("utf8").split("\0")) if (p !== "" && !isMycomapCachePath(p)) tracked.add(p);
   return tracked;
 }
 
@@ -228,6 +229,7 @@ export async function walk(
   trackedIgnored?: string[], // out: git-tracked files a .gitignore rule matched, indexed anyway and reported
   skippedSymlinks?: string[], // out: symlinks (and junctions) never followed - reported, never silent (MYCO-HARD-1)
 ): Promise<FileMeta[]> {
+  await assertNotMycomapCacheLocation(root);
   const rootStat = await fs.lstat(root);
   if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) {
     throw new Error("MYCO-SYMLINK_ROOT: search root must be a physical directory");
@@ -262,6 +264,7 @@ export async function walk(
 
     for (const ent of entries) {
       const rel = relDir === "" ? ent.name : `${relDir}/${ent.name}`;
+      if (isMycomapCacheSegment(ent.name)) continue;
       if (ent.isSymbolicLink()) {
         // Never followed (cycles, escapes out of the root), but no longer silent:
         // a link's target content is not in the index, and the report says so.

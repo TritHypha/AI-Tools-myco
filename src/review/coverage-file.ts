@@ -7,6 +7,7 @@
 
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
+import { assertNotMycomapCacheLocation, isMycomapCacheLocation, isMycomapCachePath } from "../util/mycomap-cache.ts";
 
 import { git } from "../query/branches.ts";
 
@@ -46,7 +47,7 @@ export interface IndexCoverageFile {
 }
 
 const posix = (p: string): string => p.replace(/\\/g, "/");
-const sorted = (xs: string[]): string[] => [...new Set(xs.map(posix))].sort();
+const sorted = (xs: string[]): string[] => [...new Set(xs.map(posix).filter((p) => !isMycomapCachePath(p)))].sort();
 
 export async function currentHead(root: string): Promise<string | null> {
   const r = await git(root, ["rev-parse", "--verify", "-q", "HEAD"]);
@@ -57,6 +58,7 @@ export async function writeIndexCoverage(
   root: string,
   data: Omit<IndexCoverageFile, "kind" | "version" | "head" | "lists"> & { lists: IndexCoverageFile["lists"] },
 ): Promise<void> {
+  await assertNotMycomapCacheLocation(root);
   const carried = await carryForward(root, data);
   const file: IndexCoverageFile = {
     kind: "myco-index-coverage",
@@ -121,6 +123,7 @@ async function carryForward(
 }
 
 export async function readIndexCoverage(root: string): Promise<IndexCoverageFile | "absent" | "invalid"> {
+  if (await isMycomapCacheLocation(root)) return "invalid";
   let text: string;
   try {
     text = await fs.readFile(path.join(root, ".myco", COVERAGE_FILE), "utf8");
@@ -132,6 +135,12 @@ export async function readIndexCoverage(root: string): Promise<IndexCoverageFile
     if (v.kind !== "myco-index-coverage" || v.version !== 1 || typeof v.lists !== "object" || v.lists === null) return "invalid";
     for (const k of ["overSize", "unreadable", "vendoredDirs", "symlinks", "submodules", "withheldSecret", "trackedIgnored", "omittedOverlong"] as const) {
       if (!Array.isArray(v.lists[k])) return "invalid";
+      const original = v.lists[k];
+      v.lists[k] = original.filter((p) => typeof p !== "string" || !isMycomapCachePath(p));
+      const removed = original.length - v.lists[k].length;
+      if (removed > 0 && v.stats && typeof v.stats === "object") {
+        if (k === "overSize") v.stats.skippedLarge = Math.max(0, v.stats.skippedLarge - removed);
+      }
     }
     return v;
   } catch {

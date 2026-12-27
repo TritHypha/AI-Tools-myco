@@ -16,6 +16,7 @@
 import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
+import { MYCOMAP_CACHE_ERROR, assertNotMycomapCacheLocation, isMycomapCachePath, resolvesIntoMycomapCache } from "../util/mycomap-cache.ts";
 
 import { INDEX_DIR, INDEX_FILE, MANIFEST_FILE, loadGraphOutcome } from "../graph/store.ts";
 import { git } from "../query/branches.ts";
@@ -124,7 +125,12 @@ export function mergeRules(partial: unknown, source: string): ReviewRules {
 
 /** Rules source order: explicit --rules file, .myco/review-rules.json, myco.config.json "review", defaults. */
 export async function loadRules(root: string, explicit?: string): Promise<{ rules: ReviewRules; source: string }> {
-  const tryRead = async (p: string): Promise<string | null> => fs.readFile(p, "utf8").catch(() => null);
+  await assertNotMycomapCacheLocation(root);
+  if (explicit !== undefined) await assertNotMycomapCacheLocation(explicit);
+  const tryRead = async (p: string): Promise<string | null> => {
+    if (await resolvesIntoMycomapCache(p)) return null;
+    return fs.readFile(p, "utf8").catch(() => null);
+  };
   if (explicit !== undefined) {
     const text = await tryRead(explicit);
     if (text === null) throw new Error(`rules file not found: ${explicit}`);
@@ -225,11 +231,14 @@ export function contentDigestVerdict(d: ContentDriftReport, rules: ReviewRules):
 
 export async function reviewRepo(rootIn: string, opts: ReviewOptions = {}): Promise<ReviewResult> {
   const root = path.resolve(rootIn);
+  await assertNotMycomapCacheLocation(root);
   const rules = opts.rules ?? mergeRules(undefined, "defaults");
   const max = rules.maxDetails;
   const now = opts.now ?? Date.now();
   const outDir = opts.outDir ?? path.join(root, INDEX_DIR, "review");
   const baselineFile = opts.baselineFile ?? path.join(outDir, "baseline.json");
+  await assertNotMycomapCacheLocation(outDir);
+  await assertNotMycomapCacheLocation(baselineFile);
   const prev = await readBaseline(baselineFile);
   const checks: Check[] = [];
   const add = (id: string, title: string, status: Level, reason: string, details: string[] = []): void => {
@@ -331,7 +340,7 @@ export async function reviewRepo(rootIn: string, opts: ReviewOptions = {}): Prom
   tracked = pinned
     ? await gitList(root, ["ls-tree", "-r", "-z", "--name-only", "--full-tree", pinned])
     : await gitList(root, ["ls-files", "-z", "--cached"]);
-  if (tracked !== null) tracked = tracked.filter((p) => p !== ".myco" && !p.startsWith(".myco/"));
+  if (tracked !== null) tracked = tracked.filter((p) => p !== ".myco" && !p.startsWith(".myco/") && !isMycomapCachePath(p));
   if (tracked === null) {
     add("index.vs-git", "Indexed files vs git ls-files", "PASS", "not a git repository — nothing to compare against");
   } else if (indexed === null) {
@@ -521,6 +530,10 @@ async function reviewResults(root: string, rules: ReviewRules, add: Add): Promis
     const summary = await readJson(path.join(qdir, "summary.json")) as Record<string, unknown> | undefined;
     if (!hasMd) missingSummary.push(`${q}: summary.md missing`);
     if (summary === undefined || typeof summary !== "object" || summary === null) { missingSummary.push(`${q}: summary.json missing or not valid JSON`); continue; }
+    if (typeof summary["path"] === "string" && isMycomapCachePath(summary["path"])) {
+      refused.push(q + ": " + MYCOMAP_CACHE_ERROR);
+      continue;
+    }
     const cov = summary["coverage"] as { limited?: unknown; branches?: { searched: number; total: number }; worktrees?: { searched: number; total: number }; refused?: string[] } | undefined;
     if (cov) {
       const b = cov.branches ?? { searched: 0, total: 0 };

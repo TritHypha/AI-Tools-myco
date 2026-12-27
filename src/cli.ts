@@ -14,6 +14,7 @@
 import { parseArgs } from "node:util";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
+import { assertNotMycomapCacheLocation } from "./util/mycomap-cache.ts";
 
 import { buildIndex, DEFAULT_INDEX_OPTIONS, UNLIMITED_FILE_SIZE } from "./ingest/indexer.ts";
 import type { IndexOptions } from "./ingest/indexer.ts";
@@ -230,6 +231,7 @@ async function printIndexCoverage(
 }
 
 async function cmdIndex(root: string, index: IndexOptions, filter?: TargetFilter): Promise<number> {
+  await assertNotMycomapCacheLocation(root);
   // Same fail-closed guard as cmdSearch: `myco index <nonexistent>` must not
   // mkdir `<root>/.myco` at a path that doesn't exist. Create nothing, exit 2.
   if (!(await fs.stat(root).catch(() => undefined))) {
@@ -401,6 +403,7 @@ function noteSaveOutcome(saved: SaveOutcome): void {
 }
 
 async function cmdStatus(root: string): Promise<number> {
+  await assertNotMycomapCacheLocation(root);
   const outcome = await loadGraphOutcome(root);
   if (outcome.status !== "ok") {
     // "rejected" and "absent" are different problems with different remedies —
@@ -475,6 +478,7 @@ async function cmdSearch(
   // A file path arg (not a directory) → search just that one file, no index. myco's
   // index is per-directory (it mkdir's `<root>/.myco`), so a file root previously died
   // with `ENOTDIR: not a directory, mkdir <file>`. A lone file needs no prune anyway.
+  await assertNotMycomapCacheLocation(root);
   const targetStat = await fs.stat(root).catch(() => undefined);
   if (!targetStat) {
     // A missing (or unstattable) path must NOT fall through to the buildIndex branch:
@@ -706,6 +710,7 @@ async function cmdCompare(relPath: string | undefined, root: string, json: boole
 }
 
 async function cmdCheck(root: string, values: Record<string, unknown>): Promise<number> {
+  await assertNotMycomapCacheLocation(root);
   if (!(await fs.stat(root).catch(() => undefined))) {
     process.stderr.write(`myco: path not found: ${terminalData(root)}\n`);
     return 2;

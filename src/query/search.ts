@@ -12,6 +12,7 @@
 
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
+import { MYCOMAP_CACHE_ERROR, isMycomapCacheLocation } from "../util/mycomap-cache.ts";
 
 import type { FileId, SearchGraph, UnknownMarker } from "../graph/model.ts";
 import { foldCase, hasUpper, wordScanner } from "../util/normalize.ts";
@@ -722,6 +723,8 @@ export async function search(
   opts: SearchOptions,
 ): Promise<SearchOutcome> {
   if (query === "") return { error: "empty query" };
+  if (await isMycomapCacheLocation(root)) return { error: MYCOMAP_CACHE_ERROR };
+  graph = graph.withoutMycomapCache();
   // Refuse known exponential shapes before compilation. This is only a first
   // filter: every accepted raw regex still runs in the killable worker below.
   if (opts.mode === "regex") {
@@ -917,6 +920,7 @@ export async function searchFile(
   opts: SearchOptions,
 ): Promise<SearchOutcome> {
   if (query === "") return { error: "empty query" };
+  if (await isMycomapCacheLocation(absFile)) return { error: MYCOMAP_CACHE_ERROR };
   let fileStat: import("node:fs").Stats;
   try {
     fileStat = await fs.lstat(absFile);

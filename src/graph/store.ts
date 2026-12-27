@@ -12,6 +12,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
+import { assertNotMycomapCacheLocation, isMycomapCacheLocation, isMycomapCachePath } from "../util/mycomap-cache.ts";
 
 import {
   DEFAULT_INDEX_LIMITS,
@@ -165,6 +166,7 @@ export async function saveGraph(
   budget: Readonly<ShardBudget> = DEFAULT_SHARD_BUDGET,
   cacheBudget: Readonly<CacheBudget> = DEFAULT_CACHE_BUDGET,
 ): Promise<SaveOutcome> {
+  await assertNotMycomapCacheLocation(root);
   const maxTotalBytes = cacheByteLimit(cacheBudget);
   await fs.mkdir(root, { recursive: true });
   const rootStat = await fs.lstat(root);
@@ -183,6 +185,7 @@ export async function saveGraph(
 
   const files: StoredFile[] = [];
   for (const rec of graph.files()) {
+    if (isMycomapCachePath(rec.path)) continue;
     const counts = graph.forwardOf(rec.id);
     if (!counts) continue;
     const stored: StoredFile = {
@@ -325,6 +328,13 @@ export async function loadGraph(
     : null;
 }
 
+const hiddenMycomap = new WeakMap<SearchGraph, number>();
+
+/** Number of legacy mycomap cache entries hidden when this graph was loaded. */
+export function legacyMycomapCount(graph: SearchGraph): number {
+  return hiddenMycomap.get(graph) ?? 0;
+}
+
 // Load the graph and SAY WHY when there is none.
 export async function loadGraphOutcome(
   root: string,
@@ -333,14 +343,20 @@ export async function loadGraphOutcome(
   | { status: "ok"; graph: SearchGraph; meta: IndexMeta }
   | { status: "absent" | "rejected" }
 > {
+  if (await isMycomapCacheLocation(root)) return { status: "rejected" };
   const read = await readStoredIndex(root, cacheByteLimit(cacheBudget));
   if (read.status !== "ok") return { status: read.status };
   const decoded = read.value;
   const data = validateStoredIndex(decoded);
   if (data === null) return { status: "rejected" };
 
+  // Validate the complete stored index first, then hide legacy mycomap cache
+  // entries in memory. Reading never rewrites the stored index.
+  const rootExcluded = await isMycomapCacheLocation(root);
+  const visibleFiles = data.files.filter((f) => !rootExcluded && !isMycomapCachePath(f.p));
+
   let binaryBytes = 0;
-  for (const file of data.files) {
+  for (const file of visibleFiles) {
     if (file.k !== "b") continue;
     const check = await verifyBinaryMarker(root, file);
     if (!check.valid || binaryBytes + check.bytesRead > MAX_BINARY_REVALIDATION_BYTES) {
@@ -351,7 +367,7 @@ export async function loadGraphOutcome(
 
   const graph = new SearchGraph();
   try {
-    for (const f of data.files) {
+    for (const f of visibleFiles) {
       const counts: TermCounts = new Map(f.t);
       let skip: "binary" | "large" | undefined;
       let unknown: UnknownMarker | undefined;
@@ -375,6 +391,9 @@ export async function loadGraphOutcome(
   } catch {
     return { status: "rejected" };
   }
+  if (visibleFiles.length !== data.files.length) {
+    hiddenMycomap.set(graph, data.files.length - visibleFiles.length);
+  }
   return {
     status: "ok",
     graph,
@@ -382,8 +401,8 @@ export async function loadGraphOutcome(
       createdAt: data.createdAt,
       fileCount: graph.fileCount(),
       termCount: graph.termCount(),
-      omittedOverlongTerms: data.files.reduce((sum, file) => sum + (file.o ?? 0), 0),
-      filesWithOmittedOverlongTerms: data.files.filter((file) => (file.o ?? 0) > 0).length,
+      omittedOverlongTerms: visibleFiles.reduce((sum, file) => sum + (file.o ?? 0), 0),
+      filesWithOmittedOverlongTerms: visibleFiles.filter((file) => (file.o ?? 0) > 0).length,
     },
   };
 }

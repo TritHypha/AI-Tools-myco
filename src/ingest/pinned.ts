@@ -21,6 +21,7 @@
 // filenames (spaces, newlines, quotes, leading '-', Unicode) arrive verbatim.
 
 import { execFileSync } from "node:child_process";
+import { MYCOMAP_CACHE_ERROR, isMycomapCacheLocationSync, isMycomapCachePath } from "../util/mycomap-cache.ts";
 
 export class PinnedIndexError extends Error {
   constructor(message: string) {
@@ -114,6 +115,7 @@ export function parseLsTreeLong(raw: string): Omit<PinnedListing, "commit"> {
 
 /** List every path at the pinned commit. Never touches the working folder. */
 export function pinnedListing(root: string, rev: string): PinnedListing {
+  if (isMycomapCacheLocationSync(root)) throw new PinnedIndexError(MYCOMAP_CACHE_ERROR);
   // ls-tree --full-tree paths are repo-top relative, so the index root must BE the
   // repo top; a subdirectory root would silently mis-map every path.
   let prefix: string;
@@ -132,7 +134,15 @@ export function pinnedListing(root: string, rev: string): PinnedListing {
   } catch {
     throw new PinnedIndexError(`git ls-tree failed for ${commit}`);
   }
-  return { commit, ...parseLsTreeLong(raw) };
+  const listing = parseLsTreeLong(raw);
+  const keep = (p: string): boolean => !isMycomapCachePath(p);
+  return {
+    commit,
+    entries: listing.entries.filter((e) => keep(e.relPath)),
+    symlinks: listing.symlinks.filter(keep),
+    submodules: listing.submodules.filter(keep),
+    other: listing.other.filter(keep),
+  };
 }
 
 /** Read one blob's bytes from the object store (never the working folder). */

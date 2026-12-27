@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { terminalData } from './util/terminal.ts';
+import { assertNotMycomapCacheLocation, isMycomapCacheLocation, isMycomapCachePath, isMycomapCacheSegment } from './util/mycomap-cache.ts';
 
 export const LINK_SCHEMA = 'myco.links.v1';
 export const DEFAULT_LIMITS = {
@@ -18,7 +19,7 @@ export type Finding = { source: string; line: number; target: string;
   kind: 'BROKEN' | 'TEMP_REFERENCE' | 'UNAVAILABLE' | 'EXCLUDED' | 'UNPARSEABLE'; temp: boolean };
 export type Scan = { startedAt: string; completedAt: string; findings: Finding[];
   issues: string[]; files: number; references: number; directories: string[] };
-const excluded = new Set(['.git', 'node_modules', '.myco', 'dist', 'build']);
+const excluded = new Set(['.git', 'node_modules', '.myco', '.mycomap', 'dist', 'build']);
 const extensions = new Set(['.md', '.markdown', '.txt']);
 const errorCode = (e: unknown) => (e as NodeJS.ErrnoException).code ?? 'IO_ERROR';
 
@@ -102,9 +103,10 @@ export async function scanLinks(root: string, limits: Limits = DEFAULT_LIMITS): 
     } catch { report('UNPARSEABLE'); return; }
     if (/^(?:\\\\|\/\/)/.test(target)) { report('EXCLUDED'); return; }
     if (!target || /[\r\n\0]/.test(target)) { report('UNPARSEABLE'); return; }
-    if (target.split(/[\\/]/).some(p => excluded.has(p))) { report('EXCLUDED'); return; }
+    if (target.split(/[\\/]/).some(p => excluded.has(p)) || isMycomapCachePath(target)) { report('EXCLUDED'); return; }
     const resolved = path.resolve(path.dirname(path.join(root, source)), target);
     const relative = path.relative(root, resolved);
+    if (isMycomapCachePath(relative)) { report('EXCLUDED'); return; }
     if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
       report('EXCLUDED');
       return;
@@ -134,7 +136,7 @@ export async function scanLinks(root: string, limits: Limits = DEFAULT_LIMITS): 
       for await (const ent of stream) {
         if (!budget()) break;
         if (++entries > limits.maxEntries) { issue('ENTRY_LIMIT'); halted = true; break; }
-        if (excluded.has(ent.name)) continue;
+        if (excluded.has(ent.name) || isMycomapCacheSegment(ent.name)) continue;
         const full = path.join(dir, ent.name), rel = path.relative(root, full);
         if (ent.isSymbolicLink()) { issue(`SYMLINK_SOURCE:${rel}`); continue; }
         if (ent.isDirectory()) { await visit(full); continue; }
@@ -176,9 +178,13 @@ export async function scanLinks(root: string, limits: Limits = DEFAULT_LIMITS): 
     } catch (e) { issue(`DIRECTORY_READ:${path.relative(root, dir)}:${errorCode(e)}`); }
   }
   try {
+    if (await isMycomapCacheLocation(root)) {
+      issue('MYCOMAP_CACHE_EXCLUDED');
+    } else {
     const rootStat = await fs.lstat(root);
     if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) issue('SYMLINK_ROOT');
     else await visit(root);
+    }
   } catch (e) { issue(`ROOT_UNAVAILABLE:${errorCode(e)}`); }
   budget();
   result.completedAt = new Date().toISOString();
@@ -195,6 +201,8 @@ export type Snapshot = {
 export async function startLinkMonitor(rootInput: string, snapshotInput: string,
   overrides: Partial<Limits> = {}, notifications = true) {
   const root = path.resolve(rootInput), snapshotPath = path.resolve(snapshotInput);
+  await assertNotMycomapCacheLocation(root);
+  await assertNotMycomapCacheLocation(snapshotPath);
   const limits = { ...DEFAULT_LIMITS, ...overrides };
   for (const [key, value] of Object.entries(limits)) {
     if (!Number.isSafeInteger(value) || value < 1 || value > DEFAULT_LIMITS[key as keyof Limits] * 10)
@@ -278,7 +286,10 @@ export async function startLinkMonitor(rootInput: string, snapshotInput: string,
         for (const [dir, w] of watchers) if (!dirs.has(dir)) { w.close(); watchers.delete(dir); watchErrors.delete(dir); }
         for (const dir of dirs) if (!watchers.has(dir)) {
           try {
-            const w = watch(dir, (_event, filename) => signal(path.join(dir, String(filename ?? '*'))));
+            const w = watch(dir, (_event, filename) => {
+              if (filename != null && isMycomapCachePath(String(filename))) return;
+              signal(path.join(dir, String(filename ?? '*')));
+            });
             w.on('error', () => { w.close(); watchers.delete(dir); watchErrors.add(dir); signal(dir, 'WATCH_ERROR'); });
             watchers.set(dir, w); watchErrors.delete(dir);
           } catch { watchErrors.add(dir); }

@@ -12,9 +12,10 @@ import { pipeline } from "node:stream/promises";
 
 import { SearchGraph } from "../graph/model.ts";
 import type { UnknownMarker } from "../graph/model.ts";
-import { loadGraph, saveGraph } from "../graph/store.ts";
+import { legacyMycomapCount, loadGraph, saveGraph } from "../graph/store.ts";
 import type { SaveOutcome } from "../graph/store.ts";
 import { looksBinary } from "../util/binary.ts";
+import { assertNotMycomapCacheLocation, isMycomapCachePath } from "../util/mycomap-cache.ts";
 import { countTerms } from "./tokenize.ts";
 import { walk } from "./walk.ts";
 import type { FileMeta } from "./walk.ts";
@@ -111,6 +112,7 @@ export async function buildIndex(
   withheldSecretPaths: string[];
   submodulePaths: string[];
 }> {
+  await assertNotMycomapCacheLocation(root);
   const prior = await loadGraph(root);
   const graph = prior?.graph ?? new SearchGraph();
 
@@ -149,11 +151,11 @@ export async function buildIndex(
   let metas: FileMeta[];
   if (pinned) {
     stats.pinnedCommit = pinned.commit;
-    skippedSymlinkPaths.push(...pinned.symlinks);
-    submodulePaths.push(...pinned.submodules, ...pinned.other);
+    skippedSymlinkPaths.push(...pinned.symlinks.filter((p) => !isMycomapCachePath(p)));
+    submodulePaths.push(...[...pinned.submodules, ...pinned.other].filter((p) => !isMycomapCachePath(p)));
     // Same always-skipped folders as the working-folder walk (.git, .myco at any depth),
     // so a committed index or nested repo dir is never indexed into itself.
-    const alwaysSkipped = (p: string): boolean => p.split("/").some((seg) => seg === ".git" || seg === ".myco");
+    const alwaysSkipped = (p: string): boolean => isMycomapCachePath(p) || p.split("/").some((seg) => seg === ".git" || seg === ".myco");
     metas = pinned.entries.filter((e) => !alwaysSkipped(e.relPath)).map((e) => {
       blobByPath.set(e.relPath, e.blob);
       const large = e.size > opts.maxFileSize;
@@ -174,6 +176,7 @@ export async function buildIndex(
   const seen = new Set<string>();
 
   for (const meta of metas) {
+    if (isMycomapCachePath(meta.relPath)) continue;
     seen.add(meta.relPath);
     const existing = graph.fileByPath(meta.relPath);
     // A file beyond what one JS string can hold cannot be tokenized in-process.
@@ -276,6 +279,7 @@ export async function buildIndex(
   }
 
   // Drop files that were indexed before but are gone (or now ignored) now.
+  stats.removed += legacyMycomapCount(graph);
   for (const rec of [...graph.files()]) {
     if (!seen.has(rec.path)) {
       graph.removeFile(rec.path);

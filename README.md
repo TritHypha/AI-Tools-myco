@@ -99,6 +99,7 @@ binary-only count ceiling. An index that exceeds the validation budget is refuse
 - **Respects `.gitignore`** (and `.mycoignore`), skips binaries, caps huge files
   — **and says so**: over-size skips are counted, listed by `myco index`, and
   noted on the search path. A coverage cap is never a silent one.
+- **Always excludes mycomap caches.** Every directory named `.mycomap`, at any depth, is excluded from indexing, pinned commits, search, branch and worktree searches, comparisons, link scanning, and manifests. This includes Windows case variants. Ignore-file negations and tracked-file options cannot re-include it. Legacy cache entries in existing indexes are hidden when loading or searching and removed from disk on the next successful index refresh.
 - **Zero runtime dependencies.** Pure Node built-ins.
 - **Pre-emptible regex execution** — known exponential shapes are refused before
   compilation, patterns over 10,000 UTF-16 code units are refused, and every

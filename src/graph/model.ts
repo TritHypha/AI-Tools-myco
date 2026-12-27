@@ -17,6 +17,7 @@
 // memory, which is what makes incremental re-indexing cheap.
 
 import { isCanonicalIndexPath } from "./index-contract.ts";
+import { isMycomapCachePath } from "../util/mycomap-cache.ts";
 
 export type FileId = number;
 
@@ -72,6 +73,7 @@ export class SearchGraph {
   private edges = 0;
 
   private nextId: FileId = 0;
+  private mycomapFiles = 0;
 
   // ---- construction -------------------------------------------------------
 
@@ -135,6 +137,7 @@ export class SearchGraph {
         : { id, path, mtimeMs, size };
     this.filesById.set(id, record);
     this.idByPath.set(path, id);
+    if (isMycomapCachePath(path)) this.mycomapFiles++;
     this.forward.set(id, termCounts);
 
     for (const [term, count] of termCounts) {
@@ -148,6 +151,18 @@ export class SearchGraph {
     this.edges += termCounts.size;
     this.indexName(record);
     return id;
+  }
+
+  /** A searchable view without legacy mycomap cache entries; leaves this graph unchanged. */
+  withoutMycomapCache(): SearchGraph {
+    if (this.mycomapFiles === 0) return this;
+    const copy = new SearchGraph();
+    for (const rec of this.filesById.values()) {
+      if (isMycomapCachePath(rec.path)) continue;
+      copy.setFile(rec.path, rec.mtimeMs, rec.size, this.forward.get(rec.id) ?? new Map(),
+        rec.contentSkip, rec.omittedOverlongTerms ?? 0, rec.unknown);
+    }
+    return copy;
   }
 
   /** True when content search may open this file (not binary / over-size). */
@@ -174,6 +189,7 @@ export class SearchGraph {
     for (const [term, ids] of this.names) {
       if (ids.delete(id) && ids.size === 0) this.names.delete(term);
     }
+    if (isMycomapCachePath(path)) this.mycomapFiles--;
     this.forward.delete(id);
     this.filesById.delete(id);
     this.idByPath.delete(path);
