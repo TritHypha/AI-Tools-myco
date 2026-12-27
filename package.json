@@ -1,0 +1,15 @@
+{
+  "name": "lookup-cache",
+  "version": "0.1.0",
+  "description": "Offline lookup cache and pending batch queue for knowledge-base R&D.",
+  "type": "module",
+  "bin": {
+    "lookup-cache": "lookup-cache.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}
