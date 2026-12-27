@@ -247,12 +247,12 @@ export function parseFile(relPath, content) {
       while ((m = mdLinkRe.exec(trimmed)) !== null) {
         const href = m[1];
         if (!/^https?:\/\//i.test(href) && !href.startsWith("mailto:")) {
-          pushUnique(docPathRefs, refSeen, href, { ref: href, line: lineNo, kind: "link" }, 80);
+          pushUnique(docPathRefs, refSeen, href, { ref: href, line: lineNo, kind: "link" }, Infinity);
         }
       }
       const codePathRe = /`([A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+\.(?:ts|tsx|js|jsx|mjs|cjs|fungi|gate|py|rs|go|c|cpp|cu|json|md|yml|yaml|toml|sql))`/g;
       while ((m = codePathRe.exec(trimmed)) !== null) {
-        pushUnique(docPathRefs, refSeen, m[1], { ref: m[1], line: lineNo, kind: "code-ref" }, 80);
+        pushUnique(docPathRefs, refSeen, m[1], { ref: m[1], line: lineNo, kind: "code-ref" }, Infinity);
       }
     }
   }

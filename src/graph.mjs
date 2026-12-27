@@ -125,16 +125,26 @@ export function buildGraph(files) {
 
   // 2. Resolve doc-to-code references & detect stale/broken doc references
   const docDrift = [];
+  const docLinkSeen = new Map();
+  const addDocLink = (node, target) => {
+    let seen = docLinkSeen.get(node);
+    if (!seen) {
+      seen = new Set(node.relations.docLinks);
+      docLinkSeen.set(node, seen);
+    }
+    if (!seen.has(target)) {
+      seen.add(target);
+      node.relations.docLinks.push(target);
+    }
+  };
   for (const f of files) {
     if (!isDocLanguage(f.language)) continue;
     for (const ref of f.docPathRefs || []) {
       const resolved = resolveDocRef(f.path, ref.ref, fileSet);
       if (resolved) {
-        if (!f.relations.docLinks.includes(resolved)) f.relations.docLinks.push(resolved);
+        addDocLink(f, resolved);
         const targetNode = byPath.get(resolved);
-        if (targetNode && !targetNode.relations.docLinks.includes(f.path)) {
-          targetNode.relations.docLinks.push(f.path);
-        }
+        if (targetNode) addDocLink(targetNode, f.path);
         // Check timestamp drift if both have mtimeMs (working tree / worktree)
         if (targetNode && f.mtimeMs && targetNode.mtimeMs && targetNode.mtimeMs - f.mtimeMs > 86400 * 1000 * 7) {
           docDrift.push({
@@ -214,6 +224,6 @@ export function buildGraph(files) {
     wiringCounts,
     totalEdges,
     wasmTrace,
-    docDrift: docDrift.slice(0, 200),
+    docDrift,
   };
 }

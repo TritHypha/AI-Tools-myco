@@ -11,7 +11,7 @@ import { CATEGORIES, CATEGORY_MAP } from "./taxonomy.mjs";
 import { discoverPlanes, readBranchPlane, walkDiskPlane } from "./planes.mjs";
 import { DEFAULT_MAX_FILE_BYTES, looksBinaryBuffer, sha256Hex } from "./security.mjs";
 
-export const SCHEMA_VERSION = 4; // 4: explicit whole-file deprecation
+export const SCHEMA_VERSION = 5; // 5: complete documentation references and findings
 export const INDEX_DIR_NAME = ".mycomap";
 const BT = String.fromCharCode(96);
 const FENCE = BT + BT + BT;
