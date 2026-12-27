@@ -4,6 +4,7 @@
 //   Z = Git worktrees (discovered via git worktree list --porcelain, read on disk including uncommitted files)
 
 import { detectMoves } from "./moved-files.mjs";
+import { isProjectCacheLocation, excludedLocations, within } from "../../project-cache/src/exclusions.mjs";
 import { execFile, spawn } from "node:child_process";
 import { promises as fs } from "node:fs";
 import { createHash } from "node:crypto";
@@ -48,6 +49,7 @@ export async function detectGitTop(rootDir) {
  */
 export async function discoverPlanes(rootDir, opts = {}) {
   const absRoot = path.resolve(rootDir);
+  if (isProjectCacheLocation(absRoot)) throw new Error("Project cache storage is excluded");
   const topInfo = await runGit(absRoot, ["rev-parse", "--show-toplevel"]);
   const gitTop = topInfo.code === 0 && topInfo.stdout.trim() ? path.resolve(topInfo.stdout.trim()) : null;
 
@@ -213,6 +215,8 @@ export async function walkDiskPlane(dirPath, opts = {}) {
     return { files, skipped, skippedSamples, error: "Cannot access directory: " + err.message };
   }
 
+  if (isProjectCacheLocation(rootReal)) return { files, skipped, skippedSamples, error: "Project cache storage is excluded" };
+  const projectCaches = excludedLocations();
   const uncommittedPromise = opts.isGit ? getUncommittedSet(rootReal, opts.strict) : Promise.resolve(new Set());
   // Attach a handler immediately so a concurrent walk failure cannot leave an unhandled rejection.
   uncommittedPromise.catch(() => {});
@@ -283,7 +287,7 @@ export async function walkDiskPlane(dirPath, opts = {}) {
       const relPosix = relDir ? relDir + "/" + ent.name : ent.name;
       const absPath = path.join(absDir, ent.name);
 
-      if (isCachePath(relPosix)) {
+      if (isCachePath(relPosix) || projectCaches.some((c) => within(c, absPath))) {
         skipped.ignored++;
         continue;
       }
@@ -313,7 +317,7 @@ export async function walkDiskPlane(dirPath, opts = {}) {
           const resolvedParts = resolvedRel.split("/");
           if (
             secretSkipReason(resolvedRel) ||
-            isCachePath(resolvedRel) ||
+            isCachePath(resolvedRel) || projectCaches.some((c) => within(c, inside.resolved)) ||
             resolvedParts.slice(0, -1).some((seg) => SKIP_DIRS.has(seg.toLowerCase()))
           ) {
             skipped.secret++;
@@ -421,6 +425,7 @@ export async function readBranchPlane(gitTop, commitSha, opts = {}) {
 
   const candidates = [];
   const artifacts = [];
+  const projectCaches = excludedLocations();
   for (const rec of ls.stdout.split("\0")) {
     if (!rec) continue;
     const tabIdx = rec.indexOf("\t");
@@ -434,7 +439,7 @@ export async function readBranchPlane(gitTop, commitSha, opts = {}) {
 
     if (objType !== "blob" || mode === "120000") continue; // skip trees & symlinks
 
-    if (isCachePath(relPosix)) {
+    if (isCachePath(relPosix) || projectCaches.some((c) => within(c, path.join(gitTop, relPosix)))) {
       skipped.ignored++;
       continue;
     }

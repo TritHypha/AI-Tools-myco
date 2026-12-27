@@ -25,6 +25,7 @@ import { execFileSync } from "node:child_process";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import { MYCOMAP_CACHE_DIR, assertNotMycomapCacheLocation, isMycomapCachePath, isMycomapCacheSegment } from "../util/mycomap-cache.ts";
+import { isConfiguredProjectCache, projectCacheLocations } from "../util/project-cache.ts";
 
 export interface FileMeta {
   relPath: string; // POSIX, relative to root
@@ -230,6 +231,7 @@ export async function walk(
   skippedSymlinks?: string[], // out: symlinks (and junctions) never followed - reported, never silent (MYCO-HARD-1)
 ): Promise<FileMeta[]> {
   await assertNotMycomapCacheLocation(root);
+  const projectCaches = projectCacheLocations();
   const rootStat = await fs.lstat(root);
   if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) {
     throw new Error("MYCO-SYMLINK_ROOT: search root must be a physical directory");
@@ -265,6 +267,7 @@ export async function walk(
     for (const ent of entries) {
       const rel = relDir === "" ? ent.name : `${relDir}/${ent.name}`;
       if (isMycomapCacheSegment(ent.name)) continue;
+      if (isConfiguredProjectCache(path.join(absDir, ent.name), projectCaches)) continue;
       if (ent.isSymbolicLink()) {
         // Never followed (cycles, escapes out of the root), but no longer silent:
         // a link's target content is not in the index, and the report says so.

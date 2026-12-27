@@ -9,6 +9,7 @@ import { createHash } from "node:crypto";
 import { constants as bufferConstants } from "node:buffer";
 import { createReadStream, promises as fs } from "node:fs";
 import { pipeline } from "node:stream/promises";
+import * as path from "node:path";
 
 import { SearchGraph } from "../graph/model.ts";
 import type { UnknownMarker } from "../graph/model.ts";
@@ -16,6 +17,7 @@ import { legacyMycomapCount, loadGraph, saveGraph } from "../graph/store.ts";
 import type { SaveOutcome } from "../graph/store.ts";
 import { looksBinary } from "../util/binary.ts";
 import { assertNotMycomapCacheLocation, isMycomapCachePath } from "../util/mycomap-cache.ts";
+import { isConfiguredProjectCache, projectCacheLocations } from "../util/project-cache.ts";
 import { countTerms } from "./tokenize.ts";
 import { walk } from "./walk.ts";
 import type { FileMeta } from "./walk.ts";
@@ -174,9 +176,10 @@ export async function buildIndex(
     );
   }
   const seen = new Set<string>();
+  const projectCaches = projectCacheLocations();
 
   for (const meta of metas) {
-    if (isMycomapCachePath(meta.relPath)) continue;
+    if (isMycomapCachePath(meta.relPath) || isConfiguredProjectCache(path.join(root, meta.relPath), projectCaches)) continue;
     seen.add(meta.relPath);
     const existing = graph.fileByPath(meta.relPath);
     // A file beyond what one JS string can hold cannot be tokenized in-process.

@@ -1,0 +1,19 @@
+{
+  "name": "project-cache",
+  "version": "0.1.0",
+  "description": "Deterministic offline cache shared by Galerina, SLIDE and lyth-weaver",
+  "type": "module",
+  "bin": {
+    "project-cache": "./bin/project-cache.mjs"
+  },
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "test": "node --test tests/project-cache.test.mjs"
+  },
+  "license": "Apache-2.0"
+}

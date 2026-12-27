@@ -20,6 +20,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
+import { isConfiguredProjectCache, projectCacheLocations } from "../util/project-cache.ts";
 
 import type { MatchMode } from "./search.ts";
 import { terminalData } from "../util/terminal.ts";
@@ -265,7 +266,9 @@ async function countFiles(t: Target, top: string): Promise<number | null> {
     ? await git(top, ["ls-tree", "-r", "-z", "--name-only", t.commit])
     : await git(t.dir!, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
   if (r.code !== 0) return null;
-  return r.stdout.split("\0").filter((s) => s !== "" && !isMycomapCachePath(s)).length;
+  const caches = projectCacheLocations();
+  const base = t.kind === "branch" ? top : t.dir!;
+  return r.stdout.split("\0").filter((s) => s !== "" && !isMycomapCachePath(s) && !isConfiguredProjectCache(path.join(base, s), caches)).length;
 }
 
 // ---------------------------------------------------------------------------
@@ -416,7 +419,7 @@ export async function searchTree(
     }
     const hits: TreeHit[] = [];
     for (const hit of parseGrepZ(res.stdout, t.kind === "branch" ? `${t.commit}:` : "")) {
-      if (targetExcluded || isMycomapCachePath(hit.path)) continue;
+      if (targetExcluded || isMycomapCachePath(hit.path) || isConfiguredProjectCache(path.join(t.kind === "branch" ? top : t.dir!, hit.path))) continue;
       if (t.kind === "worktree" && await resolvesIntoMycomapCache(path.join(t.dir!, hit.path))) continue;
       hits.push(hit);
     }
@@ -531,7 +534,7 @@ export async function compareTree(
   const p = relPath.split(path.sep).join("/").replace(/^\.\//, "");
   await assertNotMycomapCacheLocation(root);
   await assertNotMycomapCacheLocation(top);
-  if (isMycomapCachePath(relPath) || isMycomapCachePath(p)) throw new Error(MYCOMAP_CACHE_ERROR);
+  if (isMycomapCachePath(relPath) || isMycomapCachePath(p) || isConfiguredProjectCache(path.join(top, p)) || isConfiguredProjectCache(path.join(root, p))) throw new Error(MYCOMAP_CACHE_ERROR);
   const { targets, errors, filterErrors, all } = await listTargets(top, filter);
   const qdir = path.join(root, ".myco", "results", `compare__${queryToken(p)}`);
   const coverage: Coverage = {

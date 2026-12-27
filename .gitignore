@@ -30,3 +30,5 @@ Thumbs.db
 .lookup-cache/
 .lookupcache/
 .lookup-cache-pending/
+.project-cache/
+.project-cache-config/

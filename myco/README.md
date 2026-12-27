@@ -1,7 +1,189 @@
 # myco
 
+## Start here
+
+This guide is for anyone, including an AI agent, using Myco for the first time.
+Myco is one of five local apps in the combined Myco repository; see the
+[root README](../README.md). The commands in this section start at the
+**combined repository root**.
+
+Windows PowerShell:
+
+```powershell
+cd "$HOME\Documents\GitHub\subprojects\myco"
+$project = "$HOME\Documents\GitHub\Galerina"
+node myco/dist/cli.js --help
+```
+
+Linux, macOS or WSL:
+
+```bash
+cd ~/Documents/GitHub/subprojects/myco
+project="$HOME/Documents/GitHub/Galerina"
+node myco/dist/cli.js --help
+```
+
+Adjust the directory if your checkout is elsewhere. Prerequisites: Node.js 18
+or later. Git is required only for features that read Git branches or worktrees.
+
+Use Myco to find exact text or file names. Use [mycomap](../mycomap/README.md)
+to understand relationships between files, [docgen](../docgen/README.md) to
+generate documentation, [Lookup cache](../lookup-cache/README.md) for research
+records, and [project-cache](../project-cache/README.md) for a central cache of
+Galerina, SLIDE and lyth-weaver.
+
+### Setup and first commands
+
+```text
+npm --prefix myco ci
+npm run build
+node myco/dist/cli.js index <PROJECT>
+node myco/dist/cli.js search memory <PROJECT> --no-branches --no-color
+node myco/dist/cli.js status <PROJECT>
+node myco/dist/cli.js check <PROJECT>
+```
+
+Replace `<PROJECT>` with the directory to search. Quote paths with spaces.
+
+### Reading the output
+
+```text
+README.md:3:5: The memory module verifies records. See [memory](src/memory.mjs).
+src/memory.mjs:1:13: // Verify a memory record before returning it.
+4 hits · 2 files · (2 searched)
+```
+
+A content result is `path:line:column: text`. The coverage summary before the
+results says which branches and worktrees were searched and whether anything was
+skipped or unreadable. An incomplete search is not proof that the text is absent.
+
+### Configuration
+
+Myco has no required configuration file. Optional settings are the review rules
+in `<PROJECT>/.myco/review-rules.json` or `<PROJECT>/myco.config.json`, and ignore
+rules in `<PROJECT>/.gitignore` and `<PROJECT>/.mycoignore`.
+The complete command-line options are listed below.
+
+### Security exclusions
+
+Myco always excludes the generated storage of all five apps: `.mycomap`,
+`.docgen`, `.lookup-cache`, `.lookupcache`, `.lookup-cache-pending`,
+`.project-cache`, `.project-cache-config`, and custom locations registered by
+project-cache. It does not follow symbolic links during directory walks.
+Its secret guard withholds secret-looking terms from the stored index, but a
+search can still read a file and display matching content. Do not point Myco at
+directories containing secrets unless those files are excluded by ignore rules;
+for a stricter exclusion, use mycomap or project-cache. Do not use
+`--no-secret-guard` on sensitive projects.
+
+### Tests
+
+```text
+npm --prefix myco test
+```
+
+### Troubleshooting
+
+- **Build output is missing:** run the setup commands above.
+- **No matches:** try `--substring`, `--ignore-case`, or `--files` to search names.
+- **Index rejected or check failed:** run `node myco/dist/cli.js index <PROJECT>`,
+  then `node myco/dist/cli.js check <PROJECT> --deep`.
+- **Unexpected branch results:** add `--no-branches` to search only the working tree.
+- **Read-only project:** Myco writes `.myco/` inside the indexed project; use
+  project-cache or docgen with a separate output directory instead.
+
+### Complete command reference
+
+```text
+myco 0.2.2 — grep, but it grows a graph.
+
+USAGE
+  myco <pattern> [path]        search file contents (smart-case, whole-word)
+  myco search <pattern> [path] explicit search (when pattern is a command name)
+  myco index [path]            build/refresh the graph index
+  myco status [path]           show index statistics
+  myco compare <path> [root]   compare one file across every branch + worktree vs main HEAD
+  myco links watch <root> --snapshot <file>   foreground link monitor (links --help)
+  myco check [path]            review the index + .myco/results with fixed rules (alias: review)
+  myco run-all --config FILE   index + check every repo in FILE; combined status + history
+  myco --app <myco|mycomap|lookup-cache|docgen|project-cache> [arguments...]   run a companion app
+
+REVIEW (deterministic, no AI)
+      --rules FILE    review rules JSON (default: .myco/review-rules.json, then
+                      myco.config.json "review", then built-in defaults)
+      --out DIR       check: review dir (default .myco/review); run-all: status dir
+      --config FILE   run-all: repos config ({"repos":[{"path":".."}]})
+      --no-index      run-all: review only, skip the index step
+      --deep          check: re-hash every indexed file (not only ones whose
+                      size/mtime moved); pinned indexes re-verify git blobs
+  check writes review.md, review.json and baseline.json. Exit: 0 PASS, 1 WARN, 2 FAIL.
+
+MATCHING
+  (default)        whole-word match  (search "cat" ignores "concatenate")
+  -s, --substring  match anywhere    (grep-like)
+  -e, --regex      regular expression
+  -f, --files      search file names / paths instead of contents
+
+CASE
+  (default)             smart-case: case-sensitive only if the pattern has a capital
+  -i, --ignore-case     force case-insensitive
+  -S, --case-sensitive  force case-sensitive
+
+SCOPE
+      --in <glob>   search only under this path; repeatable (patterns OR together).
+                    Root-relative and POSIX. A plain path means "and everything
+                    under it" (--in src matches src/a.ts, never srcfoo/a.ts).
+                    Globs: * within a segment · ** across segments · ? one char.
+                    Excluded candidates are COUNTED in the summary, and a glob that
+                    matches nothing is called out — a scoped zero must never read
+                    as a tree-wide absence.
+
+OUTPUT
+  -C, --context N   show N lines of context (content search)
+  -n, --limit N     max results (default 1000)
+      --json        machine-readable JSON
+      --no-color    disable ANSI color
+
+GIT APPS (results tree)
+  In a git repo, a directory search ALSO searches every local branch (read from
+  git objects at the branch commit — nothing is checked out) and every worktree,
+  writing .myco/results/<query-token>/<branch__name | worktree__path>/hits.txt
+  (repo@commit:path:line:text) plus summary.json. Unreadable targets are reported.
+      --no-branches   skip the branch/worktree results tree
+      --branch NAME   limit search/compare to this local branch; repeatable
+      --worktree P    limit index/search/compare to this worktree (path or name); repeatable
+                      Default: ALL branches and worktrees. A limited run says so in its
+                      coverage summary; a filter matching nothing is an error (exit 2).
+                      (index --branch is refused: branches are read from git objects at
+                      query time and are never indexed on disk.)
+  Every index/search/compare run prints a coverage summary (branches, worktrees,
+  files, shards, skipped / unreadable / refused) and writes summary.md into
+  .myco/results/<query-token>/. compare writes git's own unified diff per target
+  (diff.patch) and thread.md: every version of the file ordered by commit time
+  across branches, naming which branch changed which lines.
+
+INDEXING
+      --no-refresh    search the existing index without refreshing first
+      --no-gitignore  do not honour .gitignore
+      --max-size N    optional content cap (default: no cap; tree scans keep names,
+                      direct-file searches report over-cap content as unknown)
+      --no-tracked-ignored  do not index git-tracked files that match .gitignore
+                      (default: tracked files are indexed anyway, and listed)
+      --hash-oversize stream-hash over-size files (default off; never tokenized)
+      --vendored      descend into vendored deps (node_modules; skipped + reported by default)
+      --at REV        (index only) index the tree of commit REV from git objects, not the
+                      working folder; symlinks and submodules are listed, never followed.
+                      REV must resolve to a commit or the run fails (exit 2)
+      --no-secret-guard  store secret-looking terms in the index (default: withheld from
+                      .myco, reported by path; search still finds them by re-reading)
+
+Exit codes: 0 = matches, 1 = no matches, 2 = error.
+```
+
+---
+
 This app lives in the `myco/` folder of the combined repository. See the
-[root README](../README.md) for all four apps. Commands in this document run
+[root README](../README.md) for all five apps. Commands in this document run
 from the `myco/` folder unless noted otherwise.
 
 **grep, but it grows a graph.** A search tool that indexes a directory into a
@@ -119,8 +301,8 @@ binary-only count ceiling. An index that exceeds the validation budget is refuse
 Requires Node.js 18+ (Node 22.6+ to run from source without building).
 
 ```
-git clone https://github.com/TritHypha/myco.git && cd myco/myco
-npm install
+# Run from the myco/ folder of the combined repository
+npm ci
 npm run build
 npm link          # puts `myco` on your PATH
 ```
@@ -155,7 +337,7 @@ statistics, not document counts, verified facts, or a measure of corpus coverage
 | `-i, --ignore-case` | force case-insensitive |
 | `-S, --case-sensitive` | force case-sensitive |
 | `-C, --context N` | show N lines of context |
-| `-n, --limit N` | max results (default 200) |
+| `-n, --limit N` | max results (default 1000) |
 | `--in <glob>` | search only under this path; repeatable. A plain path means "and everything under it" (`--in src` never matches `srcfoo/`); `*` within a segment, `**` across, `?` one char. Excluded candidates are counted in the summary, and a glob matching nothing is called out — a scoped zero must never read as a tree-wide absence. |
 | `--json` | machine-readable output |
 | `--no-color` | disable ANSI colour |

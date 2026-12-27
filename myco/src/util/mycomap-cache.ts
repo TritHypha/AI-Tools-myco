@@ -4,14 +4,16 @@
 
 import { promises as fs, realpathSync } from "node:fs";
 import * as path from "node:path";
+import { isProjectCacheLocation } from "./project-cache.ts";
 
 export const MYCOMAP_CACHE_DIR = ".mycomap";
 export const MYCOMAP_CACHE_ERROR = "MYCO-MYCOMAP-CACHE: .mycomap cache paths are always excluded";
 
 /** Generated caches and private durable R&D storage, always excluded. */
-export const EXCLUDED_APP_DIRS: readonly string[] = [".mycomap", ".docgen", ".lookup-cache", ".lookupcache", ".lookup-cache-pending"];
+export const EXCLUDED_APP_DIRS: readonly string[] = [".mycomap", ".docgen", ".lookup-cache", ".lookupcache", ".lookup-cache-pending", ".project-cache", ".project-cache-config", ".project-cache-config.json", ".project-cache.json", ".project-cache-owner", ".project-cache-lock", ".project-cache-key"];
 
 export function isMycomapCacheSegment(segment: string): boolean {
+  if (segment.startsWith(".project-cache-") && /^\.project-cache-[a-f0-9]{16}\.tmp$/i.test(segment)) return true;
   if (segment.charCodeAt(0) !== 46) return false;
   for (const dir of EXCLUDED_APP_DIRS) {
     if (segment === dir) return true;
@@ -45,6 +47,7 @@ export function isMycomapCachePath(p: string): boolean {
 
 /** Check a root or direct target both as given and at its physical location. */
 export async function isMycomapCacheLocation(p: string): Promise<boolean> {
+  if (isProjectCacheLocation(p)) return true;
   const abs = path.resolve(p);
   if (isMycomapCachePath(p) || isMycomapCachePath(abs)) return true;
   let current = abs;
@@ -76,15 +79,15 @@ export const MYCOMAP_GIT_EXCLUDES: readonly string[] = EXCLUDED_APP_DIRS.flatMap
 
 /** True only when the physical target is inside a mycomap cache. */
 export async function resolvesIntoMycomapCache(p: string): Promise<boolean> {
-  try {
-    return isMycomapCachePath(await fs.realpath(p));
-  } catch {
-    return false;
-  }
+  let real: string;
+  try { real = await fs.realpath(p); }
+  catch { return false; }
+  return isMycomapCachePath(real) || isProjectCacheLocation(real);
 }
 
 /** Synchronous form for the synchronous pinned-commit reader. */
 export function isMycomapCacheLocationSync(p: string): boolean {
+  if (isProjectCacheLocation(p)) return true;
   const abs = path.resolve(p);
   if (isMycomapCachePath(p) || isMycomapCachePath(abs)) return true;
   let current = abs;

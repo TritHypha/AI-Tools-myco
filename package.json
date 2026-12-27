@@ -2,7 +2,7 @@
   "name": "myco",
   "version": "0.2.2",
   "private": true,
-  "description": "Myco, mycomap, Lookup cache and docgen in one repository.",
+  "description": "Myco, mycomap, Lookup cache, docgen and project-cache in one repository.",
   "type": "module",
   "license": "Apache-2.0",
   "bin": {
@@ -22,6 +22,7 @@
     "test:mycomap": "npm --prefix mycomap test",
     "test:lookup-cache": "npm --prefix lookup-cache test",
     "test:docgen": "npm --prefix docgen test",
+    "test:project-cache": "npm --prefix project-cache test",
     "test:all": "node scripts/test-all.mjs",
     "check:vendor": "node myco/scripts/check-vendor.mjs"
   }

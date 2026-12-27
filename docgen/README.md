@@ -1,5 +1,111 @@
 # docgen
 
+## Start here
+
+This guide is for anyone, including an AI agent, using docgen for the first time.
+docgen is one of five local apps in the combined Myco repository; see the
+[root README](../README.md). The commands in this section start at the
+**combined repository root**.
+
+Windows PowerShell:
+
+```powershell
+cd "$HOME\Documents\GitHub\subprojects\myco"
+$project = "$HOME\Documents\GitHub\Galerina"
+node docgen/bin/docgen.mjs --help
+```
+
+Linux, macOS or WSL:
+
+```bash
+cd ~/Documents/GitHub/subprojects/myco
+project="$HOME/Documents/GitHub/Galerina"
+node docgen/bin/docgen.mjs --help
+```
+
+Adjust the directory if your checkout is elsewhere. Prerequisites: Node.js 20
+or later. Git is required only for features that read Git branches or worktrees.
+
+Use docgen to generate and inspect function-level documentation. Use
+[Myco](../myco/README.md) for exact full-text search,
+[mycomap](../mycomap/README.md) for relationships between files,
+[Lookup cache](../lookup-cache/README.md) for research records, and
+[project-cache](../project-cache/README.md) for a central cache shared by
+Galerina, SLIDE and lyth-weaver.
+
+### Setup and first commands
+
+No installation or build is required.
+
+```text
+node docgen/bin/docgen.mjs build <PROJECT>
+node docgen/bin/docgen.mjs search verifyMemory <PROJECT>
+node docgen/bin/docgen.mjs show verifyMemory <PROJECT>
+node docgen/bin/docgen.mjs docs <PROJECT>
+node docgen/bin/docgen.mjs check <PROJECT>
+node docgen/bin/docgen.mjs build <PROJECT> --out <SEPARATE_OUTPUT_DIR>
+```
+
+Replace `<PROJECT>` with the directory to document. If you use `--out`, pass the
+same output directory to every later command.
+
+### Reading the output
+
+```text
+src/memory.mjs:2 — `verifyMemory(record)` — Verify a memory record before returning it.
+```
+
+This result gives the source path, line number, function signature and a short
+description. `check` reports the number of files and any broken links, stale
+pages or changed sources.
+
+### Configuration and additional exclusions
+
+docgen has no saved configuration file; use the command-line options below.
+It also excludes `.project-cache`, `.project-cache-config` and custom
+project-cache locations.
+
+### Troubleshooting
+
+- **Output conflict:** docgen preserves manually edited generated pages. Save or
+  restore the edited page, or choose another `--out` directory.
+- **Directory not owned by docgen:** choose an empty or new output directory.
+- **Stale documentation warning:** review the existing document, then run
+  `build <PROJECT> --ack-docs`.
+- **Locked output:** confirm no docgen process is running before removing its lock.
+
+Run tests from the repository root with `npm run test:docgen`.
+
+### Complete command reference
+
+```text
+docgen — deterministic, offline documentation generator
+
+Usage:
+  docgen build [root]                      Generate or incrementally update documentation
+  docgen search <query> [root]             Search code and existing documentation
+  docgen show <file|module|symbol> [root]  Show a compact description
+  docgen docs [root]                       List existing Markdown documentation
+  docgen check [root]                      Read-only check for stale docs and broken links
+
+Options:
+  --root <dir>       Project root (default: current directory)
+  --out <dir>        Separate output directory (default: <root>/.docgen)
+  --limit <n>        Maximum results (default: 10, maximum: 100)
+  --docs             Search existing Markdown documentation only
+  --lang <language>  Filter search by language
+  --full             Show the complete generated page
+  --cached           Read cache without refreshing (may be stale)
+  --rebuild          Re-render all generated pages
+  --ack-docs         Reset stale warnings for existing documentation
+  --json             Print JSON
+  --help             Show this help
+
+Exit codes: 0 success, 1 findings or not found, 2 error.
+```
+
+---
+
 Deterministic documentation indexer and generator. It runs entirely on the local CPU using Node.js 20 or later. It has no dependencies, uses no AI model or network, and installs no background service.
 
 It indexes existing Markdown documentation and generates concise Markdown pages for every supported file and every directory module. Supported languages are Fungi, JavaScript, TypeScript, Rust, Python, and Markdown.
@@ -42,6 +148,7 @@ docgen skips symbolic links, junctions, hard-linked files, common dependency and
 
 docgen also skips .mycomap, .lookup-cache, .lookupcache and .lookup-cache-pending.
 Myco and the other companion apps exclude .docgen and these other storage directories.
+docgen also skips .project-cache, .project-cache-config and registered custom project-cache locations.
 
 ## Stale documentation
 

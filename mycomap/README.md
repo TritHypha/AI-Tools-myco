@@ -1,5 +1,135 @@
 # mycomap
 
+## Start here
+
+This guide is for anyone, including an AI agent, using mycomap for the first time.
+mycomap is one of five local apps in the combined Myco repository; see the
+[root README](../README.md). The commands in this section start at the
+**combined repository root**.
+
+Windows PowerShell:
+
+```powershell
+cd "$HOME\Documents\GitHub\subprojects\myco"
+$project = "$HOME\Documents\GitHub\Galerina"
+node mycomap/bin/mycomap.mjs --help
+```
+
+Linux, macOS or WSL:
+
+```bash
+cd ~/Documents/GitHub/subprojects/myco
+project="$HOME/Documents/GitHub/Galerina"
+node mycomap/bin/mycomap.mjs --help
+```
+
+Adjust the directory if your checkout is elsewhere. Prerequisites: Node.js 20
+or later. Git is required only for features that read Git branches or worktrees.
+
+Use mycomap to learn what files are for and how they connect. Use
+[Myco](../myco/README.md) for exact full-text search,
+[docgen](../docgen/README.md) for function-level documentation,
+[Lookup cache](../lookup-cache/README.md) for research records, and
+[project-cache](../project-cache/README.md) for shared Galerina, SLIDE and
+lyth-weaver information.
+
+### Setup and first commands
+
+No installation or build is required.
+
+```text
+node mycomap/bin/mycomap.mjs index <PROJECT> --no-branches --no-worktrees
+node mycomap/bin/mycomap.mjs search memory <PROJECT> --limit 5
+node mycomap/bin/mycomap.mjs status <PROJECT>
+node mycomap/bin/mycomap.mjs stale <PROJECT>
+node mycomap/bin/mycomap.mjs index <PROJECT> --branches
+node mycomap/bin/mycomap.mjs compare X:working Y:main <PROJECT>
+```
+
+Replace `<PROJECT>` with the directory to map. The last command compares the
+working tree with the `main` branch. Use the `Y:` prefix to select a branch;
+a bare branch name can resolve to the working tree instead.
+
+### Reading the output
+
+```text
+1 file(s) for 'memory'
+src/memory.mjs
+  Verify a memory record before returning it.
+  docs README.md
+```
+
+The first line gives the number of matching files. Each result names a file,
+describes it, and may list related files, tests or documentation. Add
+`--verbose` for scores and classification details, or `--json` for structured data.
+
+### Configuration and cache
+
+mycomap stores its index in `<PROJECT>/.mycomap/`. Indexing remembers whether
+branches and worktrees are enabled. Use `index <PROJECT> --deep` to reparse every
+file. Search refreshes the requested data automatically unless `--no-refresh` is
+given. The cache contains its own `.gitignore`.
+
+mycomap also excludes `.project-cache`, `.project-cache-config` and custom
+project-cache locations, including previously registered locations.
+
+### Limitations and troubleshooting
+
+- Classification and inferred relationships are heuristic; verify them in the source.
+- If a comparison says **Target not found**, use one of the target names listed
+  in the error, such as `X:working`, or enable branches with `index <PROJECT> --branches`.
+- If no index exists, run `index <PROJECT>`.
+- If expected files are hidden as archived or deprecated, add `--include-archives`.
+- mycomap writes its cache into the indexed project, so do not run it on a
+  project that must remain read-only.
+
+Run tests from the repository root with `npm run test:mycomap`.
+
+### Complete command reference
+
+```text
+mycomap 0.1.0 — Graph-like project intent indexer & X/Y/Z (working tree, branches, worktrees) search.
+
+USAGE
+  mycomap index [dir] [options]          Create or update the index; remembers indexing settings
+  mycomap search <query> [dir] [options] Refresh if needed and search the current working tree
+  mycomap status [dir] [--json]          Show indexed planes, categories, and coverage
+  mycomap stale [dir] [--json]           Check stale index entries and doc-vs-code drift
+  mycomap compare <A> <B> [dir] [--json] Compare two planes/branches/worktrees
+  mycomap graph [dir]                    Print visual Mermaid graph covering X, Y, and Z
+  mycomap categories                     List the fixed 17-category taxonomy
+
+SEARCH OPTIONS
+  --limit <n>         Max search results (default: 10)
+  --include-archives  Include archived and deprecated files (hidden by default)
+  --branches          Include all local Git branches with the current working tree
+  --worktrees         Include all other Git worktrees with the current working tree
+  --all               Search working tree, branches, and worktrees
+  --plane <X|Y|Z|all> Search only X (working tree), Y (branches), Z (worktrees), or all
+  --category <id>     Filter search by category ID
+  --status <status>   Filter search by unverified|test|planned|deprecated
+  --wiring <wiring>   Filter search by connected|entrypoint|unwired|test-only|document
+  --no-synonyms       Disable synonym expansion during search
+  --no-refresh        Use the cached index without refreshing (may be stale)
+  --verbose           Show scores, matching fields, and wiring details
+
+INDEX OPTIONS
+  --no-branches       Disable and remember skipping Y (branches)
+  --no-worktrees      Disable and remember skipping Z (worktrees)
+  --branches          Enable and remember Y (all branches)
+  --worktrees         Enable and remember Z (all worktrees)
+  --deep              Re-hash and re-parse all files during index
+
+COMMON OPTIONS
+  --root <dir>        Project root directory (default: cwd)
+  --branch <name>     Search a specific branch, or restrict indexing to it
+  --worktree <substr> Search a specific other worktree, or restrict indexing to it
+  --json              Output structured JSON
+  -h, --help          Show this help
+```
+
+---
+
 **Graph-like structural intent indexer, auto-documentation generator, and multi-plane (X/Y/Z) search tool** for software engineering projects, mathematical documents, and engineering documents.
 
 Built to complement `myco`: while `myco` indexes exact text tokens for fast search, `mycomap` maps **what each file is, why it exists, how it is wired, whether it is unverified/planned/deprecated/test, and where it lives across your working tree (X), Git branches (Y), and Git worktrees (Z)** — without ever modifying your code or checking out branches.
@@ -52,7 +182,7 @@ node bin/mycomap.mjs search cert /path/to/project --worktree wt-name
 node bin/mycomap.mjs search "" /path/to/project --category service-auth --wiring unwired
 
 # Compare two planes/branches/worktrees
-node bin/mycomap.mjs compare main feature-x /path/to/project
+node bin/mycomap.mjs compare Y:main Y:feature-x /path/to/project
 
 # Comparison reports inferred moved folders and files separately. Folders match
 # by shared relative paths even when contents changed, including splits across
@@ -103,3 +233,4 @@ npm test
 ## Excluded storage
 
 mycomap always skips .mycomap, .docgen, .lookup-cache, .lookupcache and .lookup-cache-pending directories.
+mycomap also skips .project-cache, .project-cache-config and registered custom project-cache locations.

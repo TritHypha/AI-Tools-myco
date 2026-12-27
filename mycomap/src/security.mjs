@@ -4,6 +4,7 @@
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import { createHash } from "node:crypto";
+import { isProjectCacheName } from "../../project-cache/src/exclusions.mjs";
 
 export const DEFAULT_MAX_FILE_BYTES = 1024 * 1024; // 1 MiB
 
@@ -18,6 +19,8 @@ export const SKIP_DIRS = new Set([
   ".git",
   ".myco",
   ".mycomap",
+  ".project-cache",
+  ".project-cache-config",
   ".docgen",
   ".lookup-cache",
   ".lookupcache",
@@ -178,7 +181,7 @@ const GENERATED_DIRS = new Set([".mycomap", ".docgen", ".lookup-cache", ".lookup
 export function isCachePath(relPath) {
   return toPosix(String(relPath)).split("/").some((part) => {
     const n = part.toLowerCase().split(":")[0].replace(/[. ]+$/, "");
-    return GENERATED_DIRS.has(n);
+    return GENERATED_DIRS.has(n) || isProjectCacheName(n);
   });
 }
 

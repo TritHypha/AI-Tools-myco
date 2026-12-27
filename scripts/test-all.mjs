@@ -1,4 +1,4 @@
-// Run all four test suites from the repository root.
+// Run all five test suites from the repository root.
 import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import path from "node:path";
@@ -10,6 +10,7 @@ const suites = [
   ["mycomap", "tests", ".test.mjs", []],
   ["lookup-cache", "test", ".test.mjs", []],
   ["docgen", "tests", ".test.mjs", []],
+  ["project-cache", "tests", ".test.mjs", []],
 ];
 const results = [];
 for (const [app, dir, suffix, flags] of suites) {

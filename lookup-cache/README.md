@@ -1,5 +1,139 @@
 # Lookup cache
 
+## Start here
+
+This guide is for anyone, including an AI agent, using Lookup cache for the first time.
+Lookup cache is one of five local apps in the combined Myco repository; see the
+[root README](../README.md). The commands in this section start at the
+**combined repository root**.
+
+Windows PowerShell:
+
+```powershell
+cd "$HOME\Documents\GitHub\subprojects\myco"
+$project = "$HOME\Documents\GitHub\Galerina"
+node lookup-cache/lookup-cache.mjs --help
+```
+
+Linux, macOS or WSL:
+
+```bash
+cd ~/Documents/GitHub/subprojects/myco
+project="$HOME/Documents/GitHub/Galerina"
+node lookup-cache/lookup-cache.mjs --help
+```
+
+Adjust the directory if your checkout is elsewhere. Prerequisites: Node.js 18
+or later. Git is required only for features that read Git branches or worktrees.
+
+Use Lookup cache to search research records in a knowledge base. Use
+[Myco](../myco/README.md) or [mycomap](../mycomap/README.md) to search code,
+[docgen](../docgen/README.md) to generate code documentation, and
+[project-cache](../project-cache/README.md) for Galerina, SLIDE and lyth-weaver
+interfaces.
+
+### Setup and first commands
+
+No installation or build is required. `<KB_ROOT>` is your knowledge-base directory.
+
+```text
+node lookup-cache/lookup-cache.mjs index --kb <KB_ROOT>
+node lookup-cache/lookup-cache.mjs lookup memory --kb <KB_ROOT>
+node lookup-cache/lookup-cache.mjs search memory --kb <KB_ROOT> --limit 5
+node lookup-cache/lookup-cache.mjs status --kb <KB_ROOT>
+```
+
+To avoid repeating the knowledge-base path, set `LOOKUP_CACHE_KB`:
+in PowerShell, `$env:LOOKUP_CACHE_KB = "<KB_ROOT>"`; in a POSIX shell,
+`export LOOKUP_CACHE_KB="<KB_ROOT>"`.
+
+### Reading the output
+
+```text
+cache · 1 match(es) · showing 1
+- RD-0001 RD-0001 Memory verification
+  RD-0001-memory.md
+  Memory verification checks records before use.
+```
+
+`cache` means the result came from the subject cache; `full` means the app searched
+the knowledge-base text. The following lines give the record identifier, its path
+relative to the knowledge base, and a short excerpt.
+
+### Additional exclusions and troubleshooting
+
+Lookup cache also excludes `.project-cache`, `.project-cache-config` and custom
+project-cache locations.
+
+- **Knowledge base not found:** pass `--kb <KB_ROOT>` explicitly.
+- **Stale cache with `--no-refresh`:** run `index --kb <KB_ROOT>`.
+- **Locked storage:** confirm no Lookup cache process is running before removing
+  the reported lock file.
+- **Clearing storage:** only `.lookup-cache/` is rebuildable. Keep
+  `.lookup-cache-pending/`.
+
+Run tests from the repository root with `npm run test:lookup-cache`.
+
+### Complete command reference
+
+```text
+Lookup cache — compact, verified lookup for knowledge-base R&D
+
+Usage: lookup-cache <command> [arguments] [options]
+
+  index                         Build or incrementally refresh the index
+  types [keywords...]           List R&D types, or filter types by keyword
+  lookup <type|RD|keywords...>  Read a cached type; full search if unclear
+  search <keywords...>          Search all eligible knowledge-base text files
+  queue [options]               Durably queue one finished finding
+  pending                       List pending findings
+  export                        Write one combined draft receipt; keep entries
+  ack <batch>                   Mark an exported batch recorded after manual review
+  status                        Check whether the cache is current
+  migrate --from <dir>          Copy cache and durable data from another .lookup-cache
+
+Options:
+  --kb <dir>          Knowledge base (or LOOKUP_CACHE_KB)
+  --home <dir>        Cache directory named .lookup-cache (or LOOKUP_CACHE_HOME)
+                      Durable R&D data is in sibling .lookup-cache-pending
+  --from <dir>        Source .lookup-cache directory for migrate; left unchanged
+  --public-only       Exclude private records; remember this choice for this KB
+  --include-private   Include private records again and remember this choice
+  --limit <n>         Maximum displayed results (default 8)
+  --json              Print JSON
+  --details           Show source hashes and links to existing documents and R&D
+  --type <type>       Restrict lookup, or set the type of a queued finding
+  --no-refresh        Fail instead of refreshing a stale cache
+  --no-fallback       Do not run a full search when a cached match is unclear
+  --force             Rebuild all cached records during index
+
+Queue options:
+  --input <file.json> Read one finding or an array of findings from JSON
+  --slice <id> --rd <RD-number|NEW> --type <type>
+  --finding <text> --tests <text> --commit <hash>
+  --maths <text>      Optional maths check
+  --k3 <-1|0|+1>      Optional tri-state result
+  --source <path>     Additional KB-relative source; repeatable
+
+Export options:
+  --out <file.md>     Output inside this KB's durable Lookup cache storage
+  --partial           Allow a draft with fewer than 3 findings
+  --all               Export all pending findings instead of the first 5
+  --allow-stale       Export changed sources with a visible warning
+
+Examples:
+  lookup-cache index --kb <KB_ROOT>
+  lookup-cache types
+  lookup-cache lookup cryptography
+  lookup-cache lookup memory encryption
+  lookup-cache search thermal
+  lookup-cache queue --input finding.json
+  lookup-cache pending
+  lookup-cache export
+```
+
+---
+
 **Find previous R&D without rereading the whole knowledge base.** Lookup cache is
 an offline Node.js CLI that groups knowledge-base R&D records by subject, caches
 short extractive summaries and keywords, and holds finished findings until they

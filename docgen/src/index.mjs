@@ -3,6 +3,7 @@ import fs from "node:fs";
 import * as path from "node:path";
 import { createHash, randomBytes } from "node:crypto";
 import { LANG, cmp, sorted, uniq, clip, extract, hasPrivateKey } from "./extract.mjs";
+import { isProjectCacheName, isProjectCacheLocation, excludedLocations, within } from "../../project-cache/src/exclusions.mjs";
 
 export const CACHE_DIR = ".docgen";
 export const VERSION = 1;
@@ -24,7 +25,7 @@ export function sensitive(rel) {
   const parts = rel.replace(/\\/g, "/").split("/").filter(Boolean).map((s) => s.toLowerCase().replace(/[. ]+$/, ""));
   for (const s of parts) {
     const cacheName = s.split(":")[0].replace(/[. ]+$/, "");
-    if ([".mycomap", CACHE_DIR, ".lookup-cache", ".lookupcache", ".lookup-cache-pending"].includes(cacheName)) return true;
+    if ([".mycomap", CACHE_DIR, ".lookup-cache", ".lookupcache", ".lookup-cache-pending"].includes(cacheName) || isProjectCacheName(cacheName)) return true;
     if (["keys", "gdpr-agent", ".ssh", ".gnupg", ".aws", ".myco", ".mycomap", CACHE_DIR, ".lookup-cache", ".lookupcache"].includes(s)) return true;
     if (s.startsWith(".env") || s.endsWith(".env") || s === ".cookie" || s === "bitcoin.conf" || s === "receiving.local") return true;
     if (/wallet|seed[-_. ]?phrase|private[-_. ]?key/.test(s)) return true;
@@ -83,7 +84,7 @@ function canonicalFuture(abs) {
 export function locate(rootArg = ".", outArg) {
   const root = fs.realpathSync.native(path.resolve(rootArg));
   if (!fs.statSync(root).isDirectory()) throw new Error("project root is not a directory");
-  if (sensitive(root.split(path.sep).join("/"))) throw new Error("refusing to index a sensitive or excluded directory");
+  if (sensitive(root.split(path.sep).join("/")) || isProjectCacheLocation(root)) throw new Error("refusing to index a sensitive or excluded directory");
   let out;
   if (outArg) {
     const requestedOut = path.resolve(outArg);
@@ -101,6 +102,7 @@ export function locate(rootArg = ".", outArg) {
   if (outputParts.some((s) => [".myco", ".mycomap", ".lookup-cache", ".lookupcache", ".lookup-cache-pending"].includes(s))) {
     throw new Error("refusing output inside another app's storage directory");
   }
+  if (isProjectCacheLocation(out)) throw new Error("refusing output inside project-cache storage");
   assertNoLinks(out);
   return { root, out };
 }
@@ -123,6 +125,7 @@ function readRegular(abs, root, max = MAX_FILE_BYTES) {
 
 function scan(loc, previous = {}) {
   const { root, out } = loc;
+  const projectCaches = excludedLocations();
   const files = new Map();
   const present = new Map();
   const skipped = [];
@@ -133,7 +136,7 @@ function scan(loc, previous = {}) {
       const abs = path.join(dir, e.name);
       if (samePath(abs, out)) { present.set(rel, "excluded"); continue; }
       if (e.isSymbolicLink()) { present.set(rel, "excluded"); skipped.push({ path: rel, reason: "symbolic link" }); continue; }
-      if (sensitive(rel)) { present.set(rel, "excluded"); continue; }
+      if (sensitive(rel) || projectCaches.some((c) => within(c, abs))) { present.set(rel, "excluded"); continue; }
       if (e.isDirectory()) {
         const lower = e.name.toLowerCase().replace(/[. ]+$/, "");
         if (SKIP_DIRS.has(lower)) { present.set(rel, "excluded"); continue; }

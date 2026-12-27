@@ -21,7 +21,9 @@
 // filenames (spaces, newlines, quotes, leading '-', Unicode) arrive verbatim.
 
 import { execFileSync } from "node:child_process";
+import * as path from "node:path";
 import { MYCOMAP_CACHE_ERROR, isMycomapCacheLocationSync, isMycomapCachePath } from "../util/mycomap-cache.ts";
+import { isConfiguredProjectCache, projectCacheLocations } from "../util/project-cache.ts";
 
 export class PinnedIndexError extends Error {
   constructor(message: string) {
@@ -135,7 +137,8 @@ export function pinnedListing(root: string, rev: string): PinnedListing {
     throw new PinnedIndexError(`git ls-tree failed for ${commit}`);
   }
   const listing = parseLsTreeLong(raw);
-  const keep = (p: string): boolean => !isMycomapCachePath(p);
+  const projectCaches = projectCacheLocations();
+  const keep = (p: string): boolean => !isMycomapCachePath(p) && !isConfiguredProjectCache(path.join(root, p), projectCaches);
   return {
     commit,
     entries: listing.entries.filter((e) => keep(e.relPath)),

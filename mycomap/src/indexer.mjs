@@ -5,6 +5,7 @@
 import { promises as fs } from "node:fs";
 import { createHash } from "node:crypto";
 import * as path from "node:path";
+import { isProjectCacheLocation, excludedLocations, within } from "../../project-cache/src/exclusions.mjs";
 import { parseFile } from "./parser.mjs";
 import { archiveDirFor, classifyFile } from "./classifier.mjs";
 import { buildGraph } from "./graph.mjs";
@@ -104,6 +105,7 @@ export function scanFingerprint(walk) {
 }
 
 export async function readIndexedFile(rootReal, entry, maxBytes = DEFAULT_MAX_FILE_BYTES) {
+  if (isProjectCacheLocation(entry.absPath)) throw new Error("File is excluded from indexing");
   const inside = await isInsideRoot(rootReal, entry.absPath);
   if (!inside.ok) throw new Error("File is outside the project or unreadable");
   const rel = toPosix(path.relative(rootReal, inside.resolved));
@@ -546,6 +548,7 @@ export function reuseWorkingToken(p, previous) {
 
 export async function indexProject(rootDir, opts = {}) {
   const absRoot = path.resolve(rootDir);
+  if (isProjectCacheLocation(absRoot)) throw new Error("Project cache storage is excluded");
   const indexDir = path.join(absRoot, INDEX_DIR_NAME);
   return withCacheLock(indexDir, () => indexProjectLocked(absRoot, opts));
 }
@@ -638,7 +641,7 @@ export async function loadIndex(rootDir, opts = {}) {
       const tr = await fs.readFile(tFile, "utf8");
       const parsed = JSON.parse(tr);
       if (!parsed || !Array.isArray(parsed.files)) throw new Error("Invalid target index");
-      targets.push({ ...parsed, files: parsed.files.filter((f) => !f || typeof f.path !== "string" || !isCachePath(f.path)) });
+      targets.push({ ...parsed, files: parsed.files.filter((f) => !f || typeof f.path !== "string" || (!isCachePath(f.path) && !excludedLocations().some((c) => within(c, path.join(parsed.worktree || absRoot, f.path))))) });
     } catch {
       targets.push({ ...t, status: "error", error: "Target index file unreadable", files: [], docDrift: [] });
     }

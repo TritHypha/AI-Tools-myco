@@ -49,7 +49,7 @@ USAGE
   myco links watch <root> --snapshot <file>   foreground link monitor (links --help)
   myco check [path]            review the index + .myco/results with fixed rules (alias: review)
   myco run-all --config FILE   index + check every repo in FILE; combined status + history
-  myco --app <myco|mycomap|lookup-cache|docgen> [arguments...]   run a companion app
+  myco --app <myco|mycomap|lookup-cache|docgen|project-cache> [arguments...]   run a companion app
 
 REVIEW (deterministic, no AI)
       --rules FILE    review rules JSON (default: .myco/review-rules.json, then
@@ -761,10 +761,11 @@ async function run(argv: string[]): Promise<number> {
       ["mycomap", "mycomap/bin/mycomap.mjs"],
       ["lookup-cache", "lookup-cache/lookup-cache.mjs"],
       ["docgen", "docgen/bin/docgen.mjs"],
+      ["project-cache", "project-cache/bin/project-cache.mjs"],
     ]);
     const name = argv[1];
     if (name === undefined || name === "--help" || name === "-h") {
-      process.stdout.write("Usage: myco --app <myco|mycomap|lookup-cache|docgen> [arguments...]\n");
+      process.stdout.write("Usage: myco --app <myco|mycomap|lookup-cache|docgen|project-cache> [arguments...]\n");
       return name === undefined ? 2 : 0;
     }
     if (name === "myco") {
@@ -776,7 +777,7 @@ async function run(argv: string[]): Promise<number> {
     }
     const entry = apps.get(name);
     if (entry === undefined) {
-      process.stderr.write("myco: unknown app; choose myco, mycomap, lookup-cache or docgen\n");
+      process.stderr.write("myco: unknown app; choose myco, mycomap, lookup-cache, docgen or project-cache\n");
       return 2;
     }
     const script = fileURLToPath(new URL("../../" + entry, import.meta.url));

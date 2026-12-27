@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import { isProjectCacheName, isProjectCacheLocation, excludedLocations, within } from "../../project-cache/src/exclusions.mjs";
 
 export const CACHE_DIR = ".lookup-cache";
 export const DURABLE_DIR = ".lookup-cache-pending";
@@ -20,6 +21,7 @@ const SKIP_DIRS = new Set([
 ]);
 
 export function blockedSegment(segment) {
+  if (isProjectCacheName(segment)) return true;
   const s = segment.toLowerCase().replace(/[. ]+$/, "");
   if (SKIP_DIRS.has(s)) return true;
   if (s.startsWith(".env") || s.includes(".cookie") || /^cookies?(?:\.|$)/.test(s)) return true;
@@ -53,11 +55,14 @@ export function rootOf(p) {
   const abs = path.resolve(p);
   const st = fs.lstatSync(abs);
   if (st.isSymbolicLink() || !st.isDirectory()) throw new Error("Root must be a real directory, not a link");
-  return fs.realpathSync(abs);
+  const real = fs.realpathSync(abs);
+  if (isProjectCacheLocation(real)) throw new Error("Project cache storage is excluded");
+  return real;
 }
 
 // Reject every symlink or junction, including links that remain inside the root.
 export function checkedPath(root, rel, memo = new Map()) {
+  if (typeof rel === "string" && excludedLocations().some((c) => within(c, path.resolve(root, rel)))) throw new Error("Project cache storage is excluded");
   if (typeof rel !== "string" || !rel || path.isAbsolute(rel) || /^[A-Za-z]:/.test(rel) || rel.startsWith("/") || rel.startsWith("\\"))
     throw new Error("Unsafe relative path");
   const parts = rel.replace(/\\/g, "/").split("/");
@@ -95,6 +100,8 @@ export function readSafe(root, rel, memo = new Map(), max = MAX_FILE) {
 }
 
 export function walk(root, opts = {}) {
+  if (isProjectCacheLocation(root)) throw new Error("Project cache storage is excluded");
+  const projectCaches = excludedLocations();
   const files = [];
   const skipped = { links: 0, errors: 0 };
   function visit(dir, rel) {
@@ -109,6 +116,7 @@ export function walk(root, opts = {}) {
     for (const e of entries) {
       const r = rel ? rel + "/" + e.name : e.name;
       if (blockedSegment(e.name)) continue;
+      if (projectCaches.some((c) => within(c, path.join(dir, e.name)))) continue;
       if (opts.excludePrivate && isPrivate(r)) continue;
       if (e.isSymbolicLink()) { skipped.links++; continue; }
       if (e.isDirectory()) {

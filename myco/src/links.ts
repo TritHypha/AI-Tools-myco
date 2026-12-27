@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { terminalData } from './util/terminal.ts';
 import { assertNotMycomapCacheLocation, isMycomapCacheLocation, isMycomapCachePath, isMycomapCacheSegment } from './util/mycomap-cache.ts';
+import { isConfiguredProjectCache } from './util/project-cache.ts';
 
 export const LINK_SCHEMA = 'myco.links.v1';
 export const DEFAULT_LIMITS = {
@@ -106,7 +107,7 @@ export async function scanLinks(root: string, limits: Limits = DEFAULT_LIMITS): 
     if (target.split(/[\\/]/).some(p => excluded.has(p)) || isMycomapCachePath(target)) { report('EXCLUDED'); return; }
     const resolved = path.resolve(path.dirname(path.join(root, source)), target);
     const relative = path.relative(root, resolved);
-    if (isMycomapCachePath(relative)) { report('EXCLUDED'); return; }
+    if (isMycomapCachePath(relative) || isConfiguredProjectCache(resolved)) { report('EXCLUDED'); return; }
     if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
       report('EXCLUDED');
       return;
@@ -137,6 +138,7 @@ export async function scanLinks(root: string, limits: Limits = DEFAULT_LIMITS): 
         if (!budget()) break;
         if (++entries > limits.maxEntries) { issue('ENTRY_LIMIT'); halted = true; break; }
         if (excluded.has(ent.name) || isMycomapCacheSegment(ent.name)) continue;
+        if (isConfiguredProjectCache(path.join(dir, ent.name))) continue;
         const full = path.join(dir, ent.name), rel = path.relative(root, full);
         if (ent.isSymbolicLink()) { issue(`SYMLINK_SOURCE:${rel}`); continue; }
         if (ent.isDirectory()) { await visit(full); continue; }

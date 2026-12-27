@@ -13,6 +13,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import { assertNotMycomapCacheLocation, isMycomapCacheLocation, isMycomapCachePath } from "../util/mycomap-cache.ts";
+import { isConfiguredProjectCache, projectCacheLocations } from "../util/project-cache.ts";
 
 import {
   DEFAULT_INDEX_LIMITS,
@@ -184,8 +185,9 @@ export async function saveGraph(
   }
 
   const files: StoredFile[] = [];
+  const projectCaches = projectCacheLocations();
   for (const rec of graph.files()) {
-    if (isMycomapCachePath(rec.path)) continue;
+    if (isMycomapCachePath(rec.path) || isConfiguredProjectCache(path.join(root, rec.path), projectCaches)) continue;
     const counts = graph.forwardOf(rec.id);
     if (!counts) continue;
     const stored: StoredFile = {
@@ -353,7 +355,8 @@ export async function loadGraphOutcome(
   // Validate the complete stored index first, then hide legacy mycomap cache
   // entries in memory. Reading never rewrites the stored index.
   const rootExcluded = await isMycomapCacheLocation(root);
-  const visibleFiles = data.files.filter((f) => !rootExcluded && !isMycomapCachePath(f.p));
+  const projectCaches = projectCacheLocations();
+  const visibleFiles = data.files.filter((f) => !rootExcluded && !isMycomapCachePath(f.p) && !isConfiguredProjectCache(path.join(root, f.p), projectCaches));
 
   let binaryBytes = 0;
   for (const file of visibleFiles) {
