@@ -3,6 +3,7 @@
 // Extracts locator-only metadata (symbols, imports, headings, markers) — never stores bodies.
 
 import * as path from "node:path";
+import { fileDeprecationLine } from "./deprecation.mjs";
 
 const EXT_LANG = new Map([
   [".fungi", "fungi"],
@@ -134,9 +135,6 @@ export function parseFile(relPath, content) {
 
     if (/\b(TODO|FIXME|TBD|STUB|NOT_IMPLEMENTED|UNIMPLEMENTED)\b/i.test(trimmed)) {
       todoCount++;
-    }
-    if (/@deprecated\b|\bDEPRECATED\b|\bOBSOLETE\b|\bRETIRED\b/i.test(trimmed)) {
-      hasDeprecated = true;
     }
     if (/\[DESIGN\]|\[PROPOSAL\]|\[DRAFT\]|\bstatus\s*:\s*(planned|draft|proposal|design)/i.test(trimmed)) {
       hasDesignTag = true;
@@ -329,6 +327,8 @@ export function parseFile(relPath, content) {
     (nonEmptyCodeLines <= 20 && todoCount >= 2) ||
     /throw\s+new\s+Error\s*\(\s*['"](?:not\s+implemented|todo|stub)/i.test(content)
   );
+
+  hasDeprecated = fileDeprecationLine(content, language, isDoc) !== null;
 
   return {
     language,
