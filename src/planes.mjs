@@ -1,0 +1,491 @@
+// planes.mjs — Multi-plane discovery and read-only enumeration:
+//   X = working tree (current project directory on disk)
+//   Y = local Git branches (read directly from Git objects via ls-tree + cat-file, NEVER checked out)
+//   Z = Git worktrees (discovered via git worktree list --porcelain, read on disk including uncommitted files)
+
+import { execFile, spawn } from "node:child_process";
+import { promises as fs } from "node:fs";
+import * as path from "node:path";
+import {
+  DEFAULT_MAX_FILE_BYTES,
+  SKIP_DIRS,
+  SKIP_FILES,
+  compileGitignore,
+  encodeToken,
+  isBinaryExtension,
+  isInsideRoot,
+  looksBinaryBuffer,
+  secretSkipReason,
+  sha256Hex,
+  toPosix,
+} from "./security.mjs";
+
+export function runGit(cwd, args) {
+  return new Promise((resolve) => {
+    execFile(
+      "git",
+      ["-c", "core.quotePath=false", "-C", cwd, ...args],
+      { maxBuffer: 64 * 1024 * 1024, encoding: "utf8", windowsHide: true },
+      (error, stdout, stderr) => {
+        const code = error ? (typeof error.code === "number" ? error.code : 128) : 0;
+        resolve({ code, stdout: stdout || "", stderr: String(stderr || "") });
+      },
+    );
+  });
+}
+
+export async function detectGitTop(rootDir) {
+  const r = await runGit(rootDir, ["rev-parse", "--show-toplevel"]);
+  if (r.code !== 0 || !r.stdout.trim()) return null;
+  return path.resolve(r.stdout.trim());
+}
+
+/**
+ * Discover X (working tree), Y (all local branches), and Z (all worktrees).
+ */
+export async function discoverPlanes(rootDir) {
+  const absRoot = path.resolve(rootDir);
+  const gitTop = await detectGitTop(absRoot);
+
+  const planes = [];
+  const errors = [];
+
+  if (!gitTop) {
+    planes.push({
+      plane: "X",
+      kind: "working",
+      id: "working",
+      name: "working-tree",
+      token: "working__root",
+      branch: null,
+      worktree: absRoot,
+      commit: null,
+      isPrimary: true,
+    });
+    return { isGit: false, gitTop: null, primaryBranch: null, planes, errors };
+  }
+
+  // Current HEAD info for X
+  const headRef = await runGit(absRoot, ["rev-parse", "--abbrev-ref", "HEAD"]);
+  const headSha = await runGit(absRoot, ["rev-parse", "--short=12", "HEAD"]);
+  const currentBranch = headRef.code === 0 ? headRef.stdout.trim() : "DETACHED";
+  const currentCommit = headSha.code === 0 ? headSha.stdout.trim() : "";
+
+  planes.push({
+    plane: "X",
+    kind: "working",
+    id: "X:working",
+    name: currentBranch === "HEAD" ? "DETACHED" : currentBranch,
+    token: "working__" + encodeToken(currentBranch || "head"),
+    branch: currentBranch === "HEAD" ? "DETACHED" : currentBranch,
+    worktree: absRoot,
+    commit: currentCommit,
+    isPrimary: true,
+  });
+
+  // Discover Y: all local branches (refs/heads/*)
+  const br = await runGit(gitTop, [
+    "for-each-ref",
+    "--format=%(refname:short)%09%(objectname:short=12)%09%(objectname)",
+    "refs/heads",
+  ]);
+  const branchNames = [];
+  if (br.code === 0) {
+    for (const line of br.stdout.split(/\r?\n/)) {
+      if (!line.trim()) continue;
+      const [name, shortSha, fullSha] = line.split("\t");
+      if (!name || !fullSha) continue;
+      branchNames.push(name);
+      planes.push({
+        plane: "Y",
+        kind: "branch",
+        id: "Y:" + name,
+        name,
+        token: "branch__" + encodeToken(name),
+        branch: name,
+        worktree: null,
+        commit: shortSha,
+        fullCommit: fullSha,
+        isPrimary: name === "main" || name === "master",
+      });
+    }
+  } else {
+    errors.push("Failed to enumerate local branches: " + br.stderr.trim());
+  }
+
+  const primaryBranch = branchNames.includes("main")
+    ? "main"
+    : branchNames.includes("master")
+      ? "master"
+      : currentBranch;
+
+  // Discover Z: all Git worktrees (excluding the exact root already captured as X)
+  const wt = await runGit(gitTop, ["worktree", "list", "--porcelain"]);
+  if (wt.code === 0) {
+    const blocks = wt.stdout.split(/\r?\n\r?\n/).filter((b) => b.trim());
+    const normRoot = path.resolve(absRoot).toLowerCase();
+    for (const block of blocks) {
+      let wtPath = null;
+      let wtHead = "";
+      let wtBranch = "DETACHED";
+      let isBare = false;
+      for (const line of block.split(/\r?\n/)) {
+        if (line.startsWith("worktree ")) wtPath = line.slice("worktree ".length).trim();
+        else if (line.startsWith("HEAD ")) wtHead = line.slice("HEAD ".length).trim().slice(0, 12);
+        else if (line.startsWith("branch ")) wtBranch = line.slice("branch ".length).trim().replace(/^refs\/heads\//, "");
+        else if (line === "bare") isBare = true;
+      }
+      if (!wtPath || isBare) continue;
+      const resolvedWt = path.resolve(wtPath);
+      if (resolvedWt.toLowerCase() === normRoot) continue; // Already indexed as X
+      planes.push({
+        plane: "Z",
+        kind: "worktree",
+        id: "Z:" + resolvedWt,
+        name: path.basename(resolvedWt) + " (" + wtBranch + ")",
+        token: "worktree__" + encodeToken(resolvedWt),
+        branch: wtBranch,
+        worktree: resolvedWt,
+        commit: wtHead,
+        isPrimary: false,
+      });
+    }
+  } else {
+    errors.push("Failed to enumerate worktrees: " + wt.stderr.trim());
+  }
+
+  return { isGit: true, gitTop, primaryBranch, planes, errors };
+}
+
+/**
+ * Detect uncommitted / untracked files in a disk worktree (read-only git status).
+ */
+export async function getUncommittedSet(dirPath) {
+  const r = await runGit(dirPath, ["status", "--porcelain", "-z"]);
+  const set = new Set();
+  if (r.code !== 0 || !r.stdout) return set;
+  const entries = r.stdout.split("\0");
+  for (let i = 0; i < entries.length; i++) {
+    const entry = entries[i];
+    if (!entry || entry.length < 4) continue;
+    const status = entry.slice(0, 2);
+    const filePath = toPosix(entry.slice(3));
+    if (filePath) set.add(filePath);
+    if (status[0] === "R" || status[0] === "C") i++; // skip old path
+  }
+  return set;
+}
+
+/**
+ * Walk a disk directory (X or Z) read-only, enforcing secret exclusions,
+ * symlink containment, .gitignore, binary skip, and max file size.
+ */
+export async function walkDiskPlane(dirPath, opts = {}) {
+  const maxBytes = opts.maxBytes || DEFAULT_MAX_FILE_BYTES;
+  const skipped = {
+    secret: 0,
+    binary: 0,
+    oversize: 0,
+    symlinkOutside: 0,
+    ignored: 0,
+    unreadable: 0,
+  };
+  const skippedSamples = [];
+  const files = [];
+
+  let rootReal;
+  try {
+    rootReal = await fs.realpath(dirPath);
+  } catch (err) {
+    return { files, skipped, skippedSamples, error: "Cannot access directory: " + err.message };
+  }
+
+  let isIgnored = () => false;
+  try {
+    const gi = await fs.readFile(path.join(rootReal, ".gitignore"), "utf8");
+    isIgnored = compileGitignore(gi);
+  } catch {
+    // no .gitignore
+  }
+
+  const uncommitted = opts.isGit ? await getUncommittedSet(rootReal) : new Set();
+
+  async function visit(absDir, relDir) {
+    let entries;
+    try {
+      entries = await fs.readdir(absDir, { withFileTypes: true });
+    } catch {
+      skipped.unreadable++;
+      return;
+    }
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+
+    for (const ent of entries) {
+      const relPosix = relDir ? relDir + "/" + ent.name : ent.name;
+      const absPath = path.join(absDir, ent.name);
+
+      if (ent.isDirectory()) {
+        if (SKIP_DIRS.has(ent.name) || SKIP_DIRS.has(ent.name.toLowerCase())) {
+          skipped.ignored++;
+          continue;
+        }
+        if (isIgnored(relPosix, true)) {
+          skipped.ignored++;
+          continue;
+        }
+        await visit(absPath, relPosix);
+        continue;
+      }
+
+      if (ent.isSymbolicLink()) {
+        const inside = await isInsideRoot(rootReal, absPath);
+        if (!inside.ok) {
+          skipped.symlinkOutside++;
+          if (skippedSamples.length < 30) skippedSamples.push({ path: relPosix, reason: inside.reason });
+          continue;
+        }
+        // Only follow regular files inside root (never recurse symlinked dirs to prevent loops)
+        try {
+          const st = await fs.stat(inside.resolved);
+          if (!st.isFile()) continue;
+        } catch {
+          skipped.unreadable++;
+          continue;
+        }
+      } else if (!ent.isFile()) {
+        continue;
+      }
+
+      if (SKIP_FILES.has(ent.name) || SKIP_FILES.has(ent.name.toLowerCase())) {
+        skipped.ignored++;
+        continue;
+      }
+
+      // Secret check FIRST — never stat/read secret files
+      const secReason = secretSkipReason(relPosix);
+      if (secReason) {
+        skipped.secret++;
+        if (skippedSamples.length < 30) skippedSamples.push({ path: relPosix, reason: secReason });
+        continue;
+      }
+
+      if (isIgnored(relPosix, false)) {
+        skipped.ignored++;
+        continue;
+      }
+
+      if (isBinaryExtension(relPosix)) {
+        skipped.binary++;
+        continue;
+      }
+
+      let st;
+      try {
+        st = await fs.stat(absPath);
+      } catch {
+        skipped.unreadable++;
+        continue;
+      }
+
+      if (st.size > maxBytes) {
+        skipped.oversize++;
+        if (skippedSamples.length < 30) skippedSamples.push({ path: relPosix, reason: "oversize:" + st.size });
+        continue;
+      }
+
+      files.push({
+        path: relPosix,
+        absPath,
+        size: st.size,
+        mtimeMs: st.mtimeMs,
+        uncommitted: uncommitted.has(relPosix),
+      });
+    }
+  }
+
+  await visit(rootReal, "");
+  return { files, skipped, skippedSamples, error: null };
+}
+
+/**
+ * Enumerate & read a Git branch (Y) directly from Git objects WITHOUT checking it out.
+ * Uses git ls-tree -r -z + git cat-file --batch.
+ */
+export async function readBranchPlane(gitTop, commitSha, opts = {}) {
+  const maxBytes = opts.maxBytes || DEFAULT_MAX_FILE_BYTES;
+  const skipped = {
+    secret: 0,
+    binary: 0,
+    oversize: 0,
+    symlinkOutside: 0,
+    ignored: 0,
+    unreadable: 0,
+  };
+  const skippedSamples = [];
+
+  const ls = await runGit(gitTop, ["ls-tree", "-r", "-l", "-z", commitSha]);
+  if (ls.code !== 0) {
+    return { blobs: [], skipped, skippedSamples, error: "git ls-tree failed: " + ls.stderr.trim() };
+  }
+
+  const candidates = [];
+  for (const rec of ls.stdout.split("\0")) {
+    if (!rec) continue;
+    const tabIdx = rec.indexOf("\t");
+    if (tabIdx < 0) continue;
+    const meta = rec.slice(0, tabIdx).trim().split(/\s+/);
+    const relPosix = toPosix(rec.slice(tabIdx + 1));
+    const mode = meta[0];
+    const objType = meta[1];
+    const oid = meta[2];
+    const size = Number.parseInt(meta[3], 10);
+
+    if (objType !== "blob" || mode === "120000") continue; // skip trees & symlinks
+
+    // Check SKIP_DIRS segments
+    const parts = relPosix.split("/");
+    if (parts.slice(0, -1).some((seg) => SKIP_DIRS.has(seg) || SKIP_DIRS.has(seg.toLowerCase()))) {
+      skipped.ignored++;
+      continue;
+    }
+
+    const secReason = secretSkipReason(relPosix);
+    if (secReason) {
+      skipped.secret++;
+      if (skippedSamples.length < 30) skippedSamples.push({ path: relPosix, reason: secReason });
+      continue;
+    }
+
+    if (isBinaryExtension(relPosix)) {
+      skipped.binary++;
+      continue;
+    }
+
+    if (!Number.isFinite(size) || size > maxBytes) {
+      skipped.oversize++;
+      if (skippedSamples.length < 30) skippedSamples.push({ path: relPosix, reason: "oversize:" + size });
+      continue;
+    }
+
+    candidates.push({ path: relPosix, oid, size });
+  }
+
+  if (candidates.length === 0) {
+    return { blobs: [], skipped, skippedSamples, error: null };
+  }
+
+  // Batch read all candidate blobs via one git cat-file --batch process
+  const blobs = await batchReadGitBlobs(gitTop, candidates, skipped);
+  return { blobs, skipped, skippedSamples, error: null };
+}
+
+function batchReadGitBlobs(gitTop, candidates, skipped) {
+  return new Promise((resolve) => {
+    const child = spawn("git", ["-C", gitTop, "cat-file", "--batch"], {
+      windowsHide: true,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+
+    const chunks = [];
+    child.stdout.on("data", (d) => chunks.push(d));
+    child.on("error", () => resolve([]));
+    child.on("close", () => {
+      const buf = Buffer.concat(chunks);
+      const results = [];
+      let offset = 0;
+      for (const cand of candidates) {
+        const nl = buf.indexOf(0x0a, offset);
+        if (nl < 0) break;
+        const header = buf.slice(offset, nl).toString("utf8");
+        offset = nl + 1;
+        if (header.endsWith(" missing")) {
+          skipped.unreadable++;
+          continue;
+        }
+        const parts = header.split(" ");
+        const byteLen = Number.parseInt(parts[2], 10);
+        if (!Number.isFinite(byteLen) || offset + byteLen > buf.length) {
+          skipped.unreadable++;
+          break;
+        }
+        const body = buf.slice(offset, offset + byteLen);
+        offset += byteLen + 1; // trailing LF after blob
+        if (looksBinaryBuffer(body)) {
+          skipped.binary++;
+          continue;
+        }
+        results.push({
+          path: cand.path,
+          oid: cand.oid,
+          size: byteLen,
+          sha256: sha256Hex(body),
+          content: body.toString("utf8"),
+        });
+      }
+      resolve(results);
+    });
+
+    const input = candidates.map((c) => c.oid).join("\n") + "\n";
+    child.stdin.end(input);
+  });
+}
+
+/**
+ * Compare two target index objects (e.g. main vs a branch or worktree).
+ */
+export function compareTargets(targetA, targetB) {
+  const mapA = new Map(targetA.files.map((f) => [f.path, f]));
+  const mapB = new Map(targetB.files.map((f) => [f.path, f]));
+
+  const onlyInA = [];
+  const onlyInB = [];
+  const changed = [];
+
+  for (const [p, fa] of mapA) {
+    const fb = mapB.get(p);
+    if (!fb) {
+      onlyInA.push({ path: p, category: fa.primaryCategory, status: fa.status, wiring: fa.wiring });
+    } else if (fa.sha256 !== fb.sha256) {
+      const symsA = new Set((fa.symbols || []).map((s) => s.name));
+      const symsB = new Set((fb.symbols || []).map((s) => s.name));
+      const addedSymbols = [...symsB].filter((s) => !symsA.has(s)).slice(0, 15);
+      const removedSymbols = [...symsA].filter((s) => !symsB.has(s)).slice(0, 15);
+      changed.push({
+        path: p,
+        categoryA: fa.primaryCategory,
+        categoryB: fb.primaryCategory,
+        statusA: fa.status,
+        statusB: fb.status,
+        wiringA: fa.wiring,
+        wiringB: fb.wiring,
+        addedSymbols,
+        removedSymbols,
+      });
+    }
+  }
+  for (const [p, fb] of mapB) {
+    if (!mapA.has(p)) {
+      onlyInB.push({
+        path: p,
+        category: fb.primaryCategory,
+        status: fb.status,
+        wiring: fb.wiring,
+        uncommitted: Boolean(fb.uncommitted),
+      });
+    }
+  }
+
+  return {
+    targetA: { plane: targetA.plane, name: targetA.name, branch: targetA.branch, commit: targetA.commit },
+    targetB: { plane: targetB.plane, name: targetB.name, branch: targetB.branch, commit: targetB.commit },
+    summary: {
+      onlyInA: onlyInA.length,
+      onlyInB: onlyInB.length,
+      changed: changed.length,
+      unchanged: mapA.size - onlyInA.length - changed.length,
+    },
+    onlyInA,
+    onlyInB,
+    changed,
+  };
+}

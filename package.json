@@ -1,0 +1,32 @@
+{
+  "name": "mycomap",
+  "version": "0.1.0",
+  "description": "Graph-like structural intent indexer, auto-documentation generator, and X/Y/Z (working tree, branches, worktrees) search tool for software, math, and engineering projects.",
+  "type": "module",
+  "bin": {
+    "mycomap": "./bin/mycomap.mjs"
+  },
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "test": "node --test tests/mycomap.test.mjs"
+  },
+  "keywords": [
+    "myco",
+    "graph",
+    "index",
+    "intent",
+    "taxonomy",
+    "codebase",
+    "documentation",
+    "worktrees",
+    "branches",
+    "zero-trust"
+  ],
+  "author": "TritHypha",
+  "license": "Apache-2.0"
+}
