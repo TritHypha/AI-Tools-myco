@@ -107,6 +107,7 @@ export function buildGraph(files) {
       const stem = base
         .replace(/\.(test|spec|bench|fuzz)\.[^.]+$/, "")
         .replace(/^test_/, "")
+        .replace(/^(?:kat|known[-_]answer)[-_](.+?)\.[^.]+$/, "$1")
         .replace(/_test\.[^.]+$/, "");
       const matches = nonTestByStem.get(stem) || [];
       for (const m of matches) {

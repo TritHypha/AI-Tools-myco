@@ -259,6 +259,7 @@ export function classifyFile(relPath, parsed, content) {
     /(^|\/)(__tests__|tests?|specs?|fixtures?|mocks?|golden|benchmarks?|bench|fuzz)(\/|$)/i.test(posix) ||
     /\.(test|spec|bench|fuzz)\.[a-z0-9]+$/i.test(baseLower) ||
     /^test_.*\.py$/i.test(baseLower) ||
+    (isCodeLanguage(parsed.language) && /^(?:kat|known[-_]answer)[-_][a-z0-9].*\.[a-z0-9]+$/i.test(baseLower)) ||
     /_test\.(go|rs|py|ts|js|mjs)$/i.test(baseLower);
 
   if (isTestPath && !isDocLanguage(parsed.language)) {
