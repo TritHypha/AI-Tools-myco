@@ -62,7 +62,12 @@ export function fileDeprecationLine(content, language, isDoc) {
       if (status && (!isDoc || i < 40) && (isDoc || leading || (isData && !/^\s/.test(raw)))) {
         if (!/^\s*[|\/]/.test(body.slice(status[0].length))) return i + 1;
       }
-      if (WHOLE.test(body) && !CONDITIONAL.test(body)) return i + 1;
+      // Quoted examples describe deprecation syntax; they do not deprecate this file.
+      const unquoted = body
+        .replace(/\x60[^\x60]*\x60/g, " ")
+        .replace(/"[^"]*"/g, " ")
+        .replace(/“[^”]*”/g, " ");
+      if (WHOLE.test(unquoted) && !CONDITIONAL.test(body)) return i + 1;
     }
     if (header && (isDoc || comment)) {
       if (BANNER.test(body) || NAMED.test(body)) return i + 1;

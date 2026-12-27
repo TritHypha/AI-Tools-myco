@@ -4,34 +4,49 @@ import { parseArgs } from "node:util";
 import * as path from "node:path";
 import { CATEGORIES } from "./taxonomy.mjs";
 import { indexProject, loadIndex, checkStale, renderGraphMarkdown } from "./indexer.mjs";
-import { searchIndex } from "./search.mjs";
+import { compactSearch, describeResults, formatCompactResults, DEFAULT_SEARCH_LIMIT, cleanPath } from "./compact-search.mjs";
+import { refreshForSearch } from "./refresh.mjs";
+import { searchScope } from "./scope.mjs";
+import { savedSettings } from "./cache.mjs";
 import { compareTargets } from "./planes.mjs";
 
 const HELP = [
   "mycomap 0.1.0 — Graph-like project intent indexer & X/Y/Z (working tree, branches, worktrees) search.",
   "",
   "USAGE",
-  "  mycomap index [dir] [options]          Index X (working tree), Y (branches), and Z (worktrees)",
-  "  mycomap search <query> [dir] [options] Synonym-aware search across X, Y, and Z",
+  "  mycomap index [dir] [options]          Create or update the index; remembers indexing settings",
+  "  mycomap search <query> [dir] [options] Refresh if needed and search the current working tree",
   "  mycomap status [dir] [--json]          Show indexed planes, categories, and coverage",
   "  mycomap stale [dir] [--json]           Check stale index entries and doc-vs-code drift",
   "  mycomap compare <A> <B> [dir] [--json] Compare two planes/branches/worktrees",
   "  mycomap graph [dir]                    Print visual Mermaid graph covering X, Y, and Z",
   "  mycomap categories                     List the fixed 17-category taxonomy",
   "",
-  "OPTIONS",
-  "  --root <dir>        Project root directory (default: cwd)",
-  "  --plane <X|Y|Z>     Filter search to one plane",
-  "  --branch <name>     Filter index/search to a specific branch",
-  "  --worktree <substr> Filter index/search to a specific worktree",
+  "SEARCH OPTIONS",
+  "  --limit <n>         Max search results (default: 10)",
+  "  --include-archives  Include archived and deprecated files (hidden by default)",
+  "  --branches          Include all local Git branches with the current working tree",
+  "  --worktrees         Include all other Git worktrees with the current working tree",
+  "  --all               Search working tree, branches, and worktrees",
+  "  --plane <X|Y|Z|all> Search only X (working tree), Y (branches), Z (worktrees), or all",
   "  --category <id>     Filter search by category ID",
   "  --status <status>   Filter search by unverified|test|planned|deprecated",
   "  --wiring <wiring>   Filter search by connected|entrypoint|unwired|test-only|document",
   "  --no-synonyms       Disable synonym expansion during search",
-  "  --no-branches       Skip Y (branches) during index",
-  "  --no-worktrees      Skip Z (worktrees) during index",
+  "  --no-refresh        Use the cached index without refreshing (may be stale)",
+  "  --verbose           Show scores, matching fields, and wiring details",
+  "",
+  "INDEX OPTIONS",
+  "  --no-branches       Disable and remember skipping Y (branches)",
+  "  --no-worktrees      Disable and remember skipping Z (worktrees)",
+  "  --branches          Enable and remember Y (all branches)",
+  "  --worktrees         Enable and remember Z (all worktrees)",
   "  --deep              Re-hash and re-parse all files during index",
-  "  --limit <n>         Max search results (default: 50)",
+  "",
+  "COMMON OPTIONS",
+  "  --root <dir>        Project root directory (default: cwd)",
+  "  --branch <name>     Search a specific branch, or restrict indexing to it",
+  "  --worktree <substr> Search a specific other worktree, or restrict indexing to it",
   "  --json              Output structured JSON",
   "  -h, --help          Show this help",
 ].join("\n");
@@ -51,6 +66,12 @@ export async function runCli(argv = process.argv.slice(2)) {
       "no-synonyms": { type: "boolean", default: false },
       "no-branches": { type: "boolean", default: false },
       "no-worktrees": { type: "boolean", default: false },
+      branches: { type: "boolean", default: false },
+      worktrees: { type: "boolean", default: false },
+      all: { type: "boolean", default: false },
+      "include-archives": { type: "boolean", default: false },
+      "no-refresh": { type: "boolean", default: false },
+      verbose: { type: "boolean", default: false },
       deep: { type: "boolean", default: false },
       limit: { type: "string" },
       json: { type: "boolean", default: false },
@@ -77,13 +98,18 @@ export async function runCli(argv = process.argv.slice(2)) {
 
   if (cmd === "index") {
     const dir = path.resolve(values.root || positionals[1] || ".");
-    const res = await indexProject(dir, {
-      deep: values.deep,
-      branches: !values["no-branches"],
-      worktrees: !values["no-worktrees"],
-      branch: values.branch,
-      worktree: values.worktree,
-    });
+    if ((values.branches && values["no-branches"]) || (values.worktrees && values["no-worktrees"])) {
+      console.error("Conflicting index options: cannot enable and disable the same plane.");
+      return 1;
+    }
+    const indexOpts = { deep: values.deep };
+    if (values.branches || values["no-branches"]) indexOpts.branches = values.branches;
+    if (values.worktrees || values["no-worktrees"]) indexOpts.worktrees = values.worktrees;
+    if (values.branch !== undefined) indexOpts.branch = values.branch;
+    else if (values.branches) indexOpts.branch = null;
+    if (values.worktree !== undefined) indexOpts.worktree = values.worktree;
+    else if (values.worktrees) indexOpts.worktree = null;
+    const res = await indexProject(dir, indexOpts);
     if (values.json) {
       console.log(JSON.stringify(res.manifest, null, 2));
     } else {
@@ -133,33 +159,78 @@ export async function runCli(argv = process.argv.slice(2)) {
   }
 
   if (cmd === "search") {
-    const query = positionals[1] || "";
-    const dir = path.resolve(values.root || positionals[2] || ".");
-    const loaded = await loadIndex(dir);
-    if (!loaded) {
-      console.error("No .mycomap index found at " + dir + ". Run: mycomap index " + dir);
+    if (positionals.length < 2 || positionals.length > 3) {
+      console.error('Usage: mycomap search <query> [dir] [options]. Quote queries containing spaces.');
       return 1;
     }
-    const res = searchIndex(loaded, query, {
-      plane: values.plane,
-      branch: values.branch,
-      worktree: values.worktree,
-      category: values.category,
-      status: values.status,
-      wiring: values.wiring,
-      synonyms: !values["no-synonyms"],
-      limit: values.limit ? Number.parseInt(values.limit, 10) : 50,
-    });
-    if (values.json) {
-      console.log(JSON.stringify(res, null, 2));
-    } else {
-      console.log("Search '" + query + "' -> " + res.totalHits + " hit(s)" + (res.truncated ? " (showing " + res.hits.length + ")" : ""));
-      for (const h of res.hits) {
-        const loc = "[" + h.plane + " branch=" + (h.branch || "-") + " commit=" + (h.commit || "-") + (h.worktree ? " wt=" + path.basename(h.worktree) : "") + (h.uncommitted ? " UNCOMMITTED" : "") + (h.onlyInTarget ? " ONLY-HERE" : "") + "]";
-        console.log("  " + loc + " " + h.path + " (" + h.primaryCategory + ", " + h.status + ", " + h.wiring + ") via=" + h.matchedVia.join(","));
+    const query = positionals[1] || "";
+    const dir = path.resolve(values.root || positionals[2] || ".");
+    let limit = DEFAULT_SEARCH_LIMIT;
+    if (values.limit !== undefined) {
+      if (!/^[1-9][0-9]*$/.test(values.limit) || !Number.isSafeInteger(Number(values.limit))) {
+        console.error("--limit must be a positive integer");
+        return 1;
       }
+      limit = Number(values.limit);
     }
-    return 0;
+    const scopeFlags = [values.all, Boolean(values.plane)].filter(Boolean).length;
+    if (scopeFlags > 1 || ((values.all || values.plane) && (values.branches || values.worktrees))) {
+      console.error("Use only one of --all, --plane, or a combination of --branches and --worktrees.");
+      return 1;
+    }
+    if (values["no-branches"] || values["no-worktrees"] || values.deep) {
+      console.error("--no-branches, --no-worktrees, and --deep are index options.");
+      return 1;
+    }
+    if (values.branch === "" || values.worktree === "") {
+      console.error("--branch and --worktree require a non-empty value.");
+      return 1;
+    }
+
+    try {
+      const opts = searchScope({
+        plane: values.plane,
+        branch: values.branch,
+        worktree: values.worktree,
+        includeBranches: values.branches,
+        includeWorktrees: values.worktrees,
+        allPlanes: values.all,
+        category: values.category,
+        status: values.status,
+        wiring: values.wiring,
+        synonyms: !values["no-synonyms"],
+        includeArchives: values["include-archives"],
+        noRefresh: values["no-refresh"],
+        limit,
+      });
+      const loaded = await refreshForSearch(dir, opts);
+      if (!loaded) {
+        console.error("No .mycomap index found at " + dir + ". Run: mycomap index " + dir);
+        return 1;
+      }
+      const ranked = compactSearch(loaded, query, opts);
+      const res = await describeResults(dir, ranked, loaded, { verbose: values.verbose });
+      const settings = savedSettings(loaded.manifest);
+      const omitted = [];
+      if (values.all || opts.plane === "ALL") {
+        if (!settings.branches) omitted.push("branches");
+        if (!settings.worktrees) omitted.push("worktrees");
+      }
+      const warnings = [];
+      if (loaded.freshness?.warning) warnings.push(loaded.freshness.warning);
+      if (omitted.length) warnings.push("WARNING: omitted " + omitted.join(" and ") + " because saved index settings disable them. Enable with: mycomap index " + '"' + dir + '" ' + omitted.map((o) => "--" + o).join(" "));
+      for (const w of warnings) console.error(cleanPath(w));
+      if (values.json) {
+        if (omitted.length) res.omitted = omitted;
+        console.log(JSON.stringify(res, null, values.verbose ? 2 : 0));
+      } else {
+        console.log(formatCompactResults(res));
+      }
+      return 0;
+    } catch (err) {
+      console.error("mycomap search failed: " + cleanPath(err?.message || err));
+      return 1;
+    }
   }
 
   if (cmd === "compare") {

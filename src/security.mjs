@@ -53,7 +53,7 @@ export const BINARY_EXTENSIONS = new Set([
 
 // Secret / sensitive path patterns — NEVER read, NEVER hash, NEVER index.
 const SECRET_BASENAME_PATTERNS = [
-  /^\.env(\..+)?$/i,
+  /^\.env(\..*)?$/i,
   /\.env$/i,
   /^\.cookie$/i,
   /^bitcoin\.conf$/i,
@@ -132,7 +132,7 @@ export async function isInsideRoot(rootReal, candidatePath) {
 /**
  * Lightweight .gitignore matcher for root-level ignore rules.
  */
-export function compileGitignore(content) {
+export function compileGitignoreRules(content) {
   const rules = [];
   for (const rawLine of content.split(/\r?\n/)) {
     const line = rawLine.trim();
@@ -155,19 +155,25 @@ export function compileGitignore(content) {
       : new RegExp("(^|/)" + escaped + "(/.*)?$");
     rules.push({ negated, dirOnly, re });
   }
-  return function isIgnored(relPosix, isDir = false) {
-    let ignored = false;
+  return function decide(relPosix, isDir = false) {
+    let decision;
     for (const r of rules) {
-      if (r.dirOnly && !isDir) {
-        if (r.re.test(relPosix)) ignored = !r.negated;
-        continue;
-      }
-      if (r.re.test(relPosix)) {
-        ignored = !r.negated;
-      }
+      if (r.re.test(relPosix)) decision = !r.negated;
     }
-    return ignored;
+    return decision;
   };
+}
+
+export function compileGitignore(content) {
+  const decide = compileGitignoreRules(content);
+  return (relPosix, isDir = false) => decide(relPosix, isDir) === true;
+}
+
+export function isCachePath(relPath) {
+  return toPosix(String(relPath)).split("/").some((part) => {
+    const n = part.toLowerCase().replace(/[. ]+$/, "");
+    return n === ".mycomap";
+  });
 }
 
 /**

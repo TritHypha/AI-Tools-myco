@@ -3,21 +3,48 @@
 // Strictly read-only outside <project>/.mycomap/. Locator-only: never stores file bodies.
 
 import { promises as fs } from "node:fs";
+import { createHash } from "node:crypto";
 import * as path from "node:path";
 import { parseFile } from "./parser.mjs";
-import { classifyFile } from "./classifier.mjs";
+import { archiveDirFor, classifyFile } from "./classifier.mjs";
 import { buildGraph } from "./graph.mjs";
 import { CATEGORIES, CATEGORY_MAP } from "./taxonomy.mjs";
 import { discoverPlanes, readBranchPlane, walkDiskPlane } from "./planes.mjs";
-import { DEFAULT_MAX_FILE_BYTES, looksBinaryBuffer, sha256Hex } from "./security.mjs";
+import { DEFAULT_MAX_FILE_BYTES, isInsideRoot, looksBinaryBuffer, secretSkipReason, isCachePath, SKIP_DIRS, toPosix, sha256Hex } from "./security.mjs";
+import { assertCachePath, atomicWrite, commitWrite, ensureCache, publishWrites, savedSettings, stageWrite, validToken, withCacheLock } from "./cache.mjs";
 
 export const SCHEMA_VERSION = 6; // 6: named .fungi imports and host file wiring
+export const CLASSIFICATION_REVISION = 2; // 2: quoted deprecation examples are not file-level deprecation
 export const INDEX_DIR_NAME = ".mycomap";
+
+function needsReclassification(prevTarget, prev) {
+  if (!prev || prevTarget?.classificationRevision === CLASSIFICATION_REVISION) return false;
+  return prev.status === "deprecated" && !archiveDirFor(prev.path);
+}
 const BT = String.fromCharCode(96);
 const FENCE = BT + BT + BT;
 
-async function loadPreviousTarget(targetFile) {
+export async function readManifest(rootDir) {
+  const indexDir = path.join(path.resolve(rootDir), INDEX_DIR_NAME);
+  const manifestPath = path.join(indexDir, "manifest.json");
+  await assertCachePath(indexDir, manifestPath, "file");
   try {
+    const manifest = JSON.parse(await fs.readFile(manifestPath, "utf8"));
+    if (!manifest || !Array.isArray(manifest.targets)) throw new Error("Invalid .mycomap manifest");
+    for (const t of manifest.targets) {
+      if (!validToken(t.token)) throw new Error("Invalid target token in .mycomap manifest");
+    }
+    return manifest;
+  } catch (err) {
+    if (err.code === "ENOENT") return null;
+    throw err;
+  }
+}
+
+export async function loadPreviousTarget(targetFile) {
+  try {
+    const indexDir = path.resolve(path.dirname(targetFile), "..", "..");
+    await assertCachePath(indexDir, targetFile, "file");
     const raw = await fs.readFile(targetFile, "utf8");
     const parsed = JSON.parse(raw);
     if (parsed && parsed.schemaVersion === SCHEMA_VERSION && Array.isArray(parsed.files)) {
@@ -36,6 +63,7 @@ function buildFileRecord(meta, parsed, classification) {
     lineCount: parsed.lineCount,
     size: meta.size,
     mtimeMs: meta.mtimeMs ?? null,
+    ...(meta.ctimeMs != null ? { ctimeMs: meta.ctimeMs } : {}),
     sha256: meta.sha256,
     uncommitted: Boolean(meta.uncommitted),
     primaryCategory: classification.primaryCategory,
@@ -64,11 +92,43 @@ function buildArtifactRecord(meta) {
   return buildFileRecord({ ...meta, artifact: true, sha256: meta.sha256 ?? (meta.oid ? "git:" + meta.oid : null) }, parsed, classification);
 }
 
-async function indexDiskTarget(planeInfo, prevTarget, opts) {
+export function scanFingerprint(walk) {
+  const h = createHash("sha256");
+  h.update("scan-v1\0");
+  for (const f of walk.files) {
+    h.update(JSON.stringify([f.path, f.size, f.mtimeMs, f.ctimeMs ?? null, Boolean(f.uncommitted), Boolean(f.artifact)]));
+    h.update("\n");
+  }
+  h.update(walk.ignoreFingerprint || "");
+  return h.digest("hex");
+}
+
+export async function readIndexedFile(rootReal, entry, maxBytes = DEFAULT_MAX_FILE_BYTES) {
+  const inside = await isInsideRoot(rootReal, entry.absPath);
+  if (!inside.ok) throw new Error("File is outside the project or unreadable");
+  const rel = toPosix(path.relative(rootReal, inside.resolved));
+  if (secretSkipReason(entry.path) || secretSkipReason(rel) || isCachePath(entry.path) || isCachePath(rel) ||
+      rel.split("/").slice(0, -1).some((seg) => SKIP_DIRS.has(seg.toLowerCase()))) {
+    throw new Error("File is excluded from indexing");
+  }
+  const h = await fs.open(inside.resolved, "r");
+  try {
+    const st = await h.stat();
+    if (!st.isFile() || st.size > maxBytes) throw new Error("File is not a bounded regular file");
+    const buf = await h.readFile();
+    if (buf.length > maxBytes) throw new Error("File exceeds size limit");
+    return buf;
+  } finally {
+    await h.close();
+  }
+}
+
+export async function indexDiskTarget(planeInfo, prevTarget, opts) {
   const prevByPath = new Map((prevTarget?.files || []).map((f) => [f.path, f]));
-  const walk = await walkDiskPlane(planeInfo.worktree, {
+  const walk = opts.walk || await walkDiskPlane(planeInfo.worktree, {
     maxBytes: opts.maxBytes,
     isGit: opts.isGit,
+    strict: opts.strict,
   });
 
   if (walk.error) {
@@ -90,6 +150,7 @@ async function indexDiskTarget(planeInfo, prevTarget, opts) {
   const records = [];
   let reused = 0;
   let reparsed = 0;
+  let rootReal = null;
 
   for (const entry of walk.files) {
     if (entry.artifact) {
@@ -103,8 +164,11 @@ async function indexDiskTarget(planeInfo, prevTarget, opts) {
       !opts.deep &&
       prev.size === entry.size &&
       prev.mtimeMs === entry.mtimeMs &&
-      Boolean(prev.uncommitted) === Boolean(entry.uncommitted)
+      (prev.ctimeMs == null || prev.ctimeMs === entry.ctimeMs) &&
+      !needsReclassification(prevTarget, prev)
     ) {
+      prev.uncommitted = Boolean(entry.uncommitted);
+      if (entry.ctimeMs != null) prev.ctimeMs = entry.ctimeMs;
       records.push(prev);
       reused++;
       continue;
@@ -112,8 +176,10 @@ async function indexDiskTarget(planeInfo, prevTarget, opts) {
 
     let buf;
     try {
-      buf = await fs.readFile(entry.absPath);
-    } catch {
+      if (!rootReal) rootReal = await fs.realpath(planeInfo.worktree);
+      buf = await readIndexedFile(rootReal, entry, opts.maxBytes || DEFAULT_MAX_FILE_BYTES);
+    } catch (err) {
+      if (opts.strict) throw new Error("Cannot read " + entry.path + ": " + (err.code || err.message));
       walk.skipped.unreadable++;
       continue;
     }
@@ -123,8 +189,10 @@ async function indexDiskTarget(planeInfo, prevTarget, opts) {
     }
 
     const hash = sha256Hex(buf);
-    if (prev && prev.sha256 === hash && Boolean(prev.uncommitted) === Boolean(entry.uncommitted)) {
+    if (prev && !opts.deep && prev.sha256 === hash && !needsReclassification(prevTarget, prev)) {
       prev.mtimeMs = entry.mtimeMs;
+      if (entry.ctimeMs != null) prev.ctimeMs = entry.ctimeMs;
+      prev.uncommitted = Boolean(entry.uncommitted);
       records.push(prev);
       reused++;
       continue;
@@ -157,6 +225,8 @@ async function indexDiskTarget(planeInfo, prevTarget, opts) {
     commit: planeInfo.commit,
     indexedAt: new Date().toISOString(),
     status: "ok",
+    scanFingerprint: scanFingerprint(walk),
+    classificationRevision: CLASSIFICATION_REVISION,
     incremental: { reused, reparsed, removed },
     skipped: walk.skipped,
     skippedSamples: walk.skippedSamples,
@@ -172,8 +242,9 @@ async function indexDiskTarget(planeInfo, prevTarget, opts) {
   };
 }
 
-async function indexBranchTarget(gitTop, planeInfo, prevTarget, opts) {
-  if (prevTarget && !opts.deep && prevTarget.commit === planeInfo.commit && prevTarget.status === "ok") {
+export async function indexBranchTarget(gitTop, planeInfo, prevTarget, opts) {
+  if (prevTarget && !opts.deep && prevTarget.commit === planeInfo.commit && prevTarget.status === "ok" &&
+      prevTarget.classificationRevision === CLASSIFICATION_REVISION) {
     return {
       ...prevTarget,
       incremental: { reused: prevTarget.files.length, reparsed: 0, removed: 0 },
@@ -212,7 +283,7 @@ async function indexBranchTarget(gitTop, planeInfo, prevTarget, opts) {
       continue;
     }
     const prev = prevByPath.get(blob.path);
-    if (prev && !opts.deep && prev.sha256 === blob.sha256) {
+    if (prev && !opts.deep && prev.sha256 === blob.sha256 && !needsReclassification(prevTarget, prev)) {
       records.push(prev);
       reused++;
       continue;
@@ -249,6 +320,7 @@ async function indexBranchTarget(gitTop, planeInfo, prevTarget, opts) {
     commit: planeInfo.commit,
     indexedAt: new Date().toISOString(),
     status: "ok",
+    classificationRevision: CLASSIFICATION_REVISION,
     incremental: { reused, reparsed, removed },
     skipped: read.skipped,
     skippedSamples: read.skippedSamples,
@@ -268,7 +340,7 @@ function code(s) {
   return BT + s + BT;
 }
 
-function renderIndexMarkdown(projectName, manifest, targets) {
+export function renderIndexMarkdown(projectName, manifest, targets) {
   const lines = [];
   lines.push("# MycoMap Index — " + projectName);
   lines.push("");
@@ -435,101 +507,138 @@ export function renderGraphMarkdown(projectName, manifest, targets) {
   return lines.join("\n");
 }
 
+export function manifestEntry(t) {
+  return {
+    plane: t.plane,
+    kind: t.kind,
+    id: t.id,
+    name: t.name,
+    token: t.token,
+    branch: t.branch,
+    worktree: t.worktree,
+    commit: t.commit,
+    status: t.status,
+    error: t.error || null,
+    totalFiles: t.summary.totalFiles,
+    totalEdges: t.summary.totalEdges,
+    skipped: t.skipped,
+    incremental: t.incremental,
+    categoryCounts: t.summary.categoryCounts,
+    statusCounts: t.summary.statusCounts,
+    wiringCounts: t.summary.wiringCounts,
+    docDriftCount: (t.docDrift || []).length,
+  };
+}
+
+export function allowedBySettings(p, settings) {
+  if (p.plane === "Y" && !settings.branches) return false;
+  if (p.plane === "Z" && !settings.worktrees) return false;
+  if (settings.branch && p.branch !== settings.branch) return false;
+  if (settings.worktree && p.worktree && !p.worktree.toLowerCase().includes(settings.worktree.toLowerCase())) return false;
+  return true;
+}
+
+export function reuseWorkingToken(p, previous) {
+  if (p.plane !== "X" || !previous) return { ...p };
+  const old = (previous.targets || []).find((t) => t.plane === "X");
+  return old ? { ...p, token: old.token } : { ...p };
+}
+
 export async function indexProject(rootDir, opts = {}) {
   const absRoot = path.resolve(rootDir);
+  const indexDir = path.join(absRoot, INDEX_DIR_NAME);
+  return withCacheLock(indexDir, () => indexProjectLocked(absRoot, opts));
+}
+
+async function indexProjectLocked(absRoot, opts) {
   const projectName = path.basename(absRoot);
   const indexDir = path.join(absRoot, INDEX_DIR_NAME);
   const targetsDir = path.join(indexDir, "targets");
-  const maxBytes = opts.maxBytes || DEFAULT_MAX_FILE_BYTES;
-  const deep = Boolean(opts.deep);
-  const includeBranches = opts.branches !== false;
-  const includeWorktrees = opts.worktrees !== false;
-
-  const discovered = await discoverPlanes(absRoot);
-  const selectedPlanes = discovered.planes.filter((p) => {
-    if (p.plane === "Y" && !includeBranches) return false;
-    if (p.plane === "Z" && !includeWorktrees) return false;
-    if (opts.branch && p.branch !== opts.branch) return false;
-    if (opts.worktree && p.worktree && !p.worktree.toLowerCase().includes(opts.worktree.toLowerCase())) return false;
-    return true;
-  });
-
-  await fs.mkdir(targetsDir, { recursive: true });
-
-  const indexedTargets = [];
-  for (const planeInfo of selectedPlanes) {
-    const tDir = path.join(targetsDir, planeInfo.token);
-    const tFile = path.join(tDir, "index.json");
-    const prev = await loadPreviousTarget(tFile);
-
-    let result;
-    if (planeInfo.kind === "branch") {
-      result = await indexBranchTarget(discovered.gitTop, planeInfo, prev, { maxBytes, deep });
-    } else {
-      result = await indexDiskTarget(planeInfo, prev, { maxBytes, deep, isGit: discovered.isGit });
-    }
-
-    await fs.mkdir(tDir, { recursive: true });
-    await fs.writeFile(tFile, JSON.stringify(result, null, 2) + "\n", "utf8");
-    indexedTargets.push(result);
-  }
-
-  const manifest = {
-    schemaVersion: SCHEMA_VERSION,
-    tool: "mycomap",
-    project: projectName,
-    root: absRoot,
-    isGit: discovered.isGit,
-    primaryBranch: discovered.primaryBranch,
-    indexedAt: new Date().toISOString(),
-    discoveryErrors: discovered.errors,
-    targets: indexedTargets.map((t) => ({
-      plane: t.plane,
-      kind: t.kind,
-      id: t.id,
-      name: t.name,
-      token: t.token,
-      branch: t.branch,
-      worktree: t.worktree,
-      commit: t.commit,
-      status: t.status,
-      error: t.error || null,
-      totalFiles: t.summary.totalFiles,
-      totalEdges: t.summary.totalEdges,
-      skipped: t.skipped,
-      incremental: t.incremental,
-      categoryCounts: t.summary.categoryCounts,
-      statusCounts: t.summary.statusCounts,
-      wiringCounts: t.summary.wiringCounts,
-      docDriftCount: (t.docDrift || []).length,
-    })),
-  };
-
-  await fs.writeFile(path.join(indexDir, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n", "utf8");
-  await fs.writeFile(path.join(indexDir, "INDEX.md"), renderIndexMarkdown(projectName, manifest, indexedTargets), "utf8");
-  await fs.writeFile(path.join(indexDir, "GRAPH.md"), renderGraphMarkdown(projectName, manifest, indexedTargets), "utf8");
-
-  return { manifest, targets: indexedTargets };
-}
-
-export async function loadIndex(rootDir) {
-  const absRoot = path.resolve(rootDir);
-  const indexDir = path.join(absRoot, INDEX_DIR_NAME);
-  const manifestPath = path.join(indexDir, "manifest.json");
-  let raw;
+  let previous = null;
   try {
-    raw = await fs.readFile(manifestPath, "utf8");
+    previous = await readManifest(absRoot);
   } catch (err) {
-    if (err.code === "ENOENT") return null;
+    // A manual rebuild must not silently broaden unknown saved settings.
     throw err;
   }
-  const manifest = JSON.parse(raw);
+  const base = savedSettings(previous);
+  const settings = {
+    branches: opts.branches !== undefined ? Boolean(opts.branches) : base.branches,
+    worktrees: opts.worktrees !== undefined ? Boolean(opts.worktrees) : base.worktrees,
+    branch: opts.branch !== undefined ? (opts.branch || null) : base.branch,
+    worktree: opts.worktree !== undefined ? (opts.worktree || null) : base.worktree,
+  };
+  const maxBytes = opts.maxBytes || previous?.settings?.maxBytes || DEFAULT_MAX_FILE_BYTES;
+  if (opts.maxBytes || previous?.settings?.maxBytes) settings.maxBytes = maxBytes;
+  const deep = Boolean(opts.deep);
+
+  const discovered = await discoverPlanes(absRoot, {
+    branches: settings.branches,
+    worktrees: settings.worktrees,
+    primaryBranch: previous?.primaryBranch,
+  });
+  const selectedPlanes = discovered.planes
+    .filter((p) => allowedBySettings(p, settings))
+    .map((p) => reuseWorkingToken(p, previous));
+
+  await ensureCache(indexDir);
+
+  const indexedTargets = [];
+  const staged = [];
+  try {
+    for (const planeInfo of selectedPlanes) {
+      const tFile = path.join(targetsDir, planeInfo.token, "index.json");
+      const prev = await loadPreviousTarget(tFile);
+
+      let result;
+      if (planeInfo.kind === "branch") {
+        result = await indexBranchTarget(discovered.gitTop, planeInfo, prev, { maxBytes, deep });
+      } else {
+        result = await indexDiskTarget(planeInfo, prev, { maxBytes, deep, isGit: discovered.isGit });
+      }
+
+      staged.push(await stageWrite(indexDir, tFile, JSON.stringify(result) + "\n"));
+      indexedTargets.push(result);
+    }
+
+    const manifest = {
+      schemaVersion: SCHEMA_VERSION,
+      tool: "mycomap",
+      project: projectName,
+      root: absRoot,
+      isGit: discovered.isGit,
+      primaryBranch: discovered.primaryBranch,
+      indexedAt: new Date().toISOString(),
+      discoveryErrors: discovered.errors,
+      settings,
+      targets: indexedTargets.map(manifestEntry),
+    };
+
+    staged.push(await stageWrite(indexDir, path.join(indexDir, "INDEX.md"), renderIndexMarkdown(projectName, manifest, indexedTargets)));
+    staged.push(await stageWrite(indexDir, path.join(indexDir, "GRAPH.md"), renderGraphMarkdown(projectName, manifest, indexedTargets)));
+    staged.push(await stageWrite(indexDir, path.join(indexDir, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n"));
+    await publishWrites(indexDir, staged);
+    return { manifest, targets: indexedTargets };
+  } finally {
+    for (const item of staged) await fs.unlink(item.temp).catch(() => {});
+  }
+}
+
+export async function loadIndex(rootDir, opts = {}) {
+  const absRoot = path.resolve(rootDir);
+  const indexDir = path.join(absRoot, INDEX_DIR_NAME);
+  const manifest = opts.manifest || await readManifest(absRoot);
+  if (!manifest) return null;
   const targets = [];
   for (const t of manifest.targets || []) {
+    if (opts.filter && !opts.filter(t)) continue;
     const tFile = path.join(indexDir, "targets", t.token, "index.json");
     try {
+      await assertCachePath(indexDir, tFile, "file");
       const tr = await fs.readFile(tFile, "utf8");
-      targets.push(JSON.parse(tr));
+      const parsed = JSON.parse(tr);
+      if (!parsed || !Array.isArray(parsed.files)) throw new Error("Invalid target index");
+      targets.push(parsed);
     } catch {
       targets.push({ ...t, status: "error", error: "Target index file unreadable", files: [], docDrift: [] });
     }

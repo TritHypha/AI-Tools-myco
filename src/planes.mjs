@@ -6,12 +6,14 @@
 import { detectMoves } from "./moved-files.mjs";
 import { execFile, spawn } from "node:child_process";
 import { promises as fs } from "node:fs";
+import { createHash } from "node:crypto";
 import * as path from "node:path";
 import {
   DEFAULT_MAX_FILE_BYTES,
   SKIP_DIRS,
   SKIP_FILES,
-  compileGitignore,
+  compileGitignoreRules,
+  isCachePath,
   encodeToken,
   isBinaryExtension,
   isInsideRoot,
@@ -25,7 +27,7 @@ export function runGit(cwd, args) {
   return new Promise((resolve) => {
     execFile(
       "git",
-      ["-c", "core.quotePath=false", "-C", cwd, ...args],
+      ["--no-optional-locks", "-c", "core.quotePath=false", "-c", "core.fsmonitor=false", "-C", cwd, ...args],
       { maxBuffer: 64 * 1024 * 1024, encoding: "utf8", windowsHide: true },
       (error, stdout, stderr) => {
         const code = error ? (typeof error.code === "number" ? error.code : 128) : 0;
@@ -44,9 +46,10 @@ export async function detectGitTop(rootDir) {
 /**
  * Discover X (working tree), Y (all local branches), and Z (all worktrees).
  */
-export async function discoverPlanes(rootDir) {
+export async function discoverPlanes(rootDir, opts = {}) {
   const absRoot = path.resolve(rootDir);
-  const gitTop = await detectGitTop(absRoot);
+  const topInfo = await runGit(absRoot, ["rev-parse", "--show-toplevel"]);
+  const gitTop = topInfo.code === 0 && topInfo.stdout.trim() ? path.resolve(topInfo.stdout.trim()) : null;
 
   const planes = [];
   const errors = [];
@@ -67,8 +70,10 @@ export async function discoverPlanes(rootDir) {
   }
 
   // Current HEAD info for X
-  const headRef = await runGit(absRoot, ["rev-parse", "--abbrev-ref", "HEAD"]);
-  const headSha = await runGit(absRoot, ["rev-parse", "--short=12", "HEAD"]);
+  const [headRef, headSha] = await Promise.all([
+    runGit(absRoot, ["rev-parse", "--abbrev-ref", "HEAD"]),
+    runGit(absRoot, ["rev-parse", "--short=12", "HEAD"]),
+  ]);
   const currentBranch = headRef.code === 0 ? headRef.stdout.trim() : "DETACHED";
   const currentCommit = headSha.code === 0 ? headSha.stdout.trim() : "";
 
@@ -84,8 +89,12 @@ export async function discoverPlanes(rootDir) {
     isPrimary: true,
   });
 
+  if (opts.branches === false && opts.worktrees === false) {
+    return { isGit: true, gitTop, primaryBranch: opts.primaryBranch || currentBranch, planes, errors };
+  }
+
   // Discover Y: all local branches (refs/heads/*)
-  const br = await runGit(gitTop, [
+  const br = opts.branches === false ? { code: 0, stdout: "", stderr: "" } : await runGit(gitTop, [
     "for-each-ref",
     "--format=%(refname:short)%09%(objectname:short=12)%09%(objectname)",
     "refs/heads",
@@ -121,7 +130,7 @@ export async function discoverPlanes(rootDir) {
       : currentBranch;
 
   // Discover Z: all Git worktrees (excluding the exact root already captured as X)
-  const wt = await runGit(gitTop, ["worktree", "list", "--porcelain"]);
+  const wt = opts.worktrees === false ? { code: 0, stdout: "", stderr: "" } : await runGit(gitTop, ["worktree", "list", "--porcelain"]);
   if (wt.code === 0) {
     const blocks = wt.stdout.split(/\r?\n\r?\n/).filter((b) => b.trim());
     const normRoot = path.resolve(absRoot).toLowerCase();
@@ -161,9 +170,10 @@ export async function discoverPlanes(rootDir) {
 /**
  * Detect uncommitted / untracked files in a disk worktree (read-only git status).
  */
-export async function getUncommittedSet(dirPath) {
+export async function getUncommittedSet(dirPath, strict = false) {
   const r = await runGit(dirPath, ["status", "--porcelain", "-z"]);
   const set = new Set();
+  if (strict && r.code !== 0) throw new Error("git status failed: " + (r.stderr.trim() || "unknown error"));
   if (r.code !== 0 || !r.stdout) return set;
   const entries = r.stdout.split("\0");
   for (let i = 0; i < entries.length; i++) {
@@ -193,6 +203,8 @@ export async function walkDiskPlane(dirPath, opts = {}) {
   };
   const skippedSamples = [];
   const files = [];
+  const ignoreFingerprint = createHash("sha256");
+  const ignoreFiles = [];
 
   let rootReal;
   try {
@@ -201,29 +213,80 @@ export async function walkDiskPlane(dirPath, opts = {}) {
     return { files, skipped, skippedSamples, error: "Cannot access directory: " + err.message };
   }
 
-  let isIgnored = () => false;
-  try {
-    const gi = await fs.readFile(path.join(rootReal, ".gitignore"), "utf8");
-    isIgnored = compileGitignore(gi);
-  } catch {
-    // no .gitignore
+  const uncommittedPromise = opts.isGit ? getUncommittedSet(rootReal, opts.strict) : Promise.resolve(new Set());
+  // Attach a handler immediately so a concurrent walk failure cannot leave an unhandled rejection.
+  uncommittedPromise.catch(() => {});
+
+  let active = 0;
+  const queue = [];
+  function limit(fn) {
+    return new Promise((resolve, reject) => {
+      const run = () => {
+        active++;
+        Promise.resolve().then(fn).then(resolve, reject).finally(() => {
+          active--;
+          const next = queue.shift();
+          if (next) next();
+        });
+      };
+      if (active < 48) run();
+      else queue.push(run);
+    });
   }
 
-  const uncommitted = opts.isGit ? await getUncommittedSet(rootReal) : new Set();
+  const sample = (p, reason) => {
+    if (skippedSamples.length < 30) skippedSamples.push({ path: p, reason });
+  };
 
-  async function visit(absDir, relDir) {
+  async function visit(absDir, relDir, parentRules) {
     let entries;
     try {
-      entries = await fs.readdir(absDir, { withFileTypes: true });
-    } catch {
+      entries = await limit(() => fs.readdir(absDir, { withFileTypes: true }));
+    } catch (err) {
       skipped.unreadable++;
+      if (opts.strict) throw new Error("Cannot read directory " + (relDir || ".") + ": " + err.code);
       return;
     }
     entries.sort((a, b) => a.name.localeCompare(b.name));
 
+    let rules = parentRules;
+    const ignoreEntry = entries.find((e) => e.name === ".gitignore");
+    if (ignoreEntry && ignoreEntry.isFile()) {
+      const ignorePath = path.join(absDir, ".gitignore");
+      try {
+        const st = await limit(() => fs.lstat(ignorePath));
+        if (st.isFile() && st.size <= DEFAULT_MAX_FILE_BYTES) {
+          const gi = await limit(() => fs.readFile(ignorePath, "utf8"));
+          rules = [...parentRules, { base: relDir, decide: compileGitignoreRules(gi) }];
+          ignoreFiles.push((relDir ? relDir + "/" : "") + ".gitignore\0" + sha256Hex(gi));
+        } else if (opts.strict) {
+          throw new Error("Cannot safely read ignore file in " + (relDir || "."));
+        }
+      } catch (err) {
+        if (opts.strict) throw err;
+      }
+    }
+
+    const isIgnored = (relPosix, isDir) => {
+      let ignored = false;
+      for (const r of rules) {
+        const local = r.base ? relPosix.slice(r.base.length + 1) : relPosix;
+        const decision = r.decide(local, isDir);
+        if (decision !== undefined) ignored = decision;
+      }
+      return ignored;
+    };
+
+    const tasks = [];
+    const localFiles = [];
     for (const ent of entries) {
       const relPosix = relDir ? relDir + "/" + ent.name : ent.name;
       const absPath = path.join(absDir, ent.name);
+
+      if (isCachePath(relPosix)) {
+        skipped.ignored++;
+        continue;
+      }
 
       if (ent.isDirectory()) {
         if (SKIP_DIRS.has(ent.name) || SKIP_DIRS.has(ent.name.toLowerCase())) {
@@ -234,89 +297,105 @@ export async function walkDiskPlane(dirPath, opts = {}) {
           skipped.ignored++;
           continue;
         }
-        await visit(absPath, relPosix);
+        tasks.push(visit(absPath, relPosix, rules));
         continue;
       }
 
-      if (ent.isSymbolicLink()) {
-        const inside = await isInsideRoot(rootReal, absPath);
-        if (!inside.ok) {
-          skipped.symlinkOutside++;
-          if (skippedSamples.length < 30) skippedSamples.push({ path: relPosix, reason: inside.reason });
-          continue;
-        }
-        // Only follow regular files inside root (never recurse symlinked dirs to prevent loops)
-        try {
-          const st = await fs.stat(inside.resolved);
-          if (!st.isFile()) continue;
-        } catch {
-          skipped.unreadable++;
-          continue;
-        }
-      } else if (!ent.isFile()) {
-        continue;
-      }
-
-      if (SKIP_FILES.has(ent.name) || SKIP_FILES.has(ent.name.toLowerCase())) {
-        skipped.ignored++;
-        continue;
-      }
-
-      // Secret check FIRST — never stat/read secret files
-      const secReason = secretSkipReason(relPosix);
-      if (secReason) {
-        skipped.secret++;
-        if (skippedSamples.length < 30) skippedSamples.push({ path: relPosix, reason: secReason });
-        continue;
-      }
-
-      if (isIgnored(relPosix, false)) {
-        skipped.ignored++;
-        continue;
-      }
-
-      if (isBinaryExtension(relPosix)) {
-        // .wasm artifacts are recorded by path/stat only (never read) so host loaders
-        // can be traced through them to the .fungi source.
-        if (relPosix.toLowerCase().endsWith(".wasm")) {
+      const handleFile = async () => {
+        if (ent.isSymbolicLink()) {
+          const inside = await limit(() => isInsideRoot(rootReal, absPath));
+          if (!inside.ok) {
+            skipped.symlinkOutside++;
+            sample(relPosix, inside.reason);
+            return;
+          }
+          const resolvedRel = toPosix(path.relative(rootReal, inside.resolved));
+          const resolvedParts = resolvedRel.split("/");
+          if (
+            secretSkipReason(resolvedRel) ||
+            isCachePath(resolvedRel) ||
+            resolvedParts.slice(0, -1).some((seg) => SKIP_DIRS.has(seg.toLowerCase()))
+          ) {
+            skipped.secret++;
+            sample(relPosix, "symlink-to-excluded-path");
+            return;
+          }
           try {
-            const wst = await fs.stat(absPath);
-            files.push({ path: relPosix, absPath, size: wst.size, mtimeMs: wst.mtimeMs, uncommitted: uncommitted.has(relPosix), artifact: true });
+            const st = await limit(() => fs.stat(inside.resolved));
+            if (!st.isFile()) return;
           } catch {
             skipped.unreadable++;
+            return;
           }
-          continue;
+        } else if (!ent.isFile()) {
+          return;
         }
-        skipped.binary++;
-        continue;
-      }
 
-      let st;
-      try {
-        st = await fs.stat(absPath);
-      } catch {
-        skipped.unreadable++;
-        continue;
-      }
+        if (SKIP_FILES.has(ent.name) || SKIP_FILES.has(ent.name.toLowerCase())) {
+          skipped.ignored++;
+          return;
+        }
 
-      if (st.size > maxBytes) {
-        skipped.oversize++;
-        if (skippedSamples.length < 30) skippedSamples.push({ path: relPosix, reason: "oversize:" + st.size });
-        continue;
-      }
+        const secReason = secretSkipReason(relPosix);
+        if (secReason) {
+          skipped.secret++;
+          sample(relPosix, secReason);
+          return;
+        }
 
-      files.push({
-        path: relPosix,
-        absPath,
-        size: st.size,
-        mtimeMs: st.mtimeMs,
-        uncommitted: uncommitted.has(relPosix),
-      });
+        if (isIgnored(relPosix, false)) {
+          skipped.ignored++;
+          return;
+        }
+
+        const wasm = relPosix.toLowerCase().endsWith(".wasm");
+        if (isBinaryExtension(relPosix) && !wasm) {
+          skipped.binary++;
+          return;
+        }
+
+        let st;
+        try {
+          st = await limit(() => fs.stat(absPath));
+        } catch (err) {
+          skipped.unreadable++;
+          if (opts.strict) throw new Error("Cannot inspect file " + relPosix + ": " + err.code);
+          return;
+        }
+
+        if (wasm) {
+          localFiles.push({ path: relPosix, absPath, size: st.size, mtimeMs: st.mtimeMs, ctimeMs: st.ctimeMs, artifact: true });
+          return;
+        }
+        if (st.size > maxBytes) {
+          skipped.oversize++;
+          sample(relPosix, "oversize:" + st.size);
+          return;
+        }
+        localFiles.push({
+          path: relPosix,
+          absPath,
+          size: st.size,
+          mtimeMs: st.mtimeMs,
+          ctimeMs: st.ctimeMs,
+        });
+      };
+      tasks.push(handleFile());
     }
+
+    const results = await Promise.allSettled(tasks);
+    const failed = results.find((r) => r.status === "rejected");
+    if (failed) throw failed.reason;
+    for (const f of localFiles) files.push(f);
   }
 
-  await visit(rootReal, "");
-  return { files, skipped, skippedSamples, error: null };
+  await visit(rootReal, "", []);
+  const uncommitted = await uncommittedPromise;
+  files.sort((a, b) => a.path.localeCompare(b.path));
+  for (const f of files) f.uncommitted = uncommitted.has(f.path);
+  ignoreFiles.sort();
+  for (const item of ignoreFiles) ignoreFingerprint.update(item + "\0");
+  return { files, skipped, skippedSamples, error: null, ignoreFingerprint: ignoreFingerprint.digest("hex") };
 }
 
 /**
@@ -354,6 +433,11 @@ export async function readBranchPlane(gitTop, commitSha, opts = {}) {
     const size = Number.parseInt(meta[3], 10);
 
     if (objType !== "blob" || mode === "120000") continue; // skip trees & symlinks
+
+    if (isCachePath(relPosix)) {
+      skipped.ignored++;
+      continue;
+    }
 
     // Check SKIP_DIRS segments
     const parts = relPosix.split("/");
