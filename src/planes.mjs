@@ -275,6 +275,17 @@ export async function walkDiskPlane(dirPath, opts = {}) {
       }
 
       if (isBinaryExtension(relPosix)) {
+        // .wasm artifacts are recorded by path/stat only (never read) so host loaders
+        // can be traced through them to the .fungi source.
+        if (relPosix.toLowerCase().endsWith(".wasm")) {
+          try {
+            const wst = await fs.stat(absPath);
+            files.push({ path: relPosix, absPath, size: wst.size, mtimeMs: wst.mtimeMs, uncommitted: uncommitted.has(relPosix), artifact: true });
+          } catch {
+            skipped.unreadable++;
+          }
+          continue;
+        }
         skipped.binary++;
         continue;
       }
@@ -329,6 +340,7 @@ export async function readBranchPlane(gitTop, commitSha, opts = {}) {
   }
 
   const candidates = [];
+  const artifacts = [];
   for (const rec of ls.stdout.split("\0")) {
     if (!rec) continue;
     const tabIdx = rec.indexOf("\t");
@@ -357,6 +369,10 @@ export async function readBranchPlane(gitTop, commitSha, opts = {}) {
     }
 
     if (isBinaryExtension(relPosix)) {
+      if (relPosix.toLowerCase().endsWith(".wasm")) {
+        artifacts.push({ path: relPosix, oid, size: Number.isFinite(size) ? size : 0, artifact: true });
+        continue;
+      }
       skipped.binary++;
       continue;
     }
@@ -371,12 +387,12 @@ export async function readBranchPlane(gitTop, commitSha, opts = {}) {
   }
 
   if (candidates.length === 0) {
-    return { blobs: [], skipped, skippedSamples, error: null };
+    return { blobs: artifacts, skipped, skippedSamples, error: null };
   }
 
   // Batch read all candidate blobs via one git cat-file --batch process
   const blobs = await batchReadGitBlobs(gitTop, candidates, skipped);
-  return { blobs, skipped, skippedSamples, error: null };
+  return { blobs: [...blobs, ...artifacts], skipped, skippedSamples, error: null };
 }
 
 function batchReadGitBlobs(gitTop, candidates, skipped) {

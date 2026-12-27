@@ -11,7 +11,7 @@ import { CATEGORIES, CATEGORY_MAP } from "./taxonomy.mjs";
 import { discoverPlanes, readBranchPlane, walkDiskPlane } from "./planes.mjs";
 import { DEFAULT_MAX_FILE_BYTES, looksBinaryBuffer, sha256Hex } from "./security.mjs";
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2; // 2: unverified status, wasm artifacts, wasm refs
 export const INDEX_DIR_NAME = ".mycomap";
 const BT = String.fromCharCode(96);
 const FENCE = BT + BT + BT;
@@ -49,7 +49,18 @@ function buildFileRecord(meta, parsed, classification) {
     imports: parsed.imports,
     headings: parsed.headings,
     docPathRefs: parsed.docPathRefs,
+    wasmRefs: parsed.wasmRefs || [],
+    fungiRefs: parsed.fungiRefs || [],
+    artifactKind: classification.artifactKind ?? null,
+    artifact: Boolean(meta.artifact),
   };
+}
+
+// Locator-only record for a compiled .wasm artifact. The bytes are never read.
+function buildArtifactRecord(meta) {
+  const parsed = { language: "wasm", lineCount: 0, symbols: [], imports: [], headings: [], docPathRefs: [], wasmRefs: [], fungiRefs: [], markers: {} };
+  const classification = classifyFile(meta.path, { ...parsed, markers: { isStub: false } }, "");
+  return buildFileRecord({ ...meta, artifact: true, sha256: meta.sha256 ?? (meta.oid ? "git:" + meta.oid : null) }, parsed, classification);
 }
 
 async function indexDiskTarget(planeInfo, prevTarget, opts) {
@@ -80,6 +91,11 @@ async function indexDiskTarget(planeInfo, prevTarget, opts) {
   let reparsed = 0;
 
   for (const entry of walk.files) {
+    if (entry.artifact) {
+      records.push(buildArtifactRecord(entry));
+      reparsed++;
+      continue;
+    }
     const prev = prevByPath.get(entry.path);
     if (
       prev &&
@@ -189,6 +205,11 @@ async function indexBranchTarget(gitTop, planeInfo, prevTarget, opts) {
   let reparsed = 0;
 
   for (const blob of read.blobs) {
+    if (blob.artifact) {
+      records.push(buildArtifactRecord(blob));
+      reparsed++;
+      continue;
+    }
     const prev = prevByPath.get(blob.path);
     if (prev && !opts.deep && prev.sha256 === blob.sha256) {
       records.push(prev);

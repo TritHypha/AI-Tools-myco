@@ -259,6 +259,53 @@ export function parseFile(relPath, content) {
     }
   }
 
+  // Whole-file JS/TS pass: multi-line import/export statements, dynamic import(),
+  // and references to compiled .wasm artifacts (literal paths and loadWasm("name")).
+  const wasmRefs = [];
+  const wasmSeen = new Set();
+  const fungiRefs = [];
+  const fungiSeen = new Set();
+  if (isJsTs) {
+    const lineOf = (offset) => content.slice(0, offset).split(/\r?\n/).length;
+    const addImp = (spec, offset) => {
+      if (!spec) return;
+      pushUnique(imports, impSeen, spec, { specifier: spec, line: lineOf(offset), kind: spec.startsWith(".") ? "local" : "external" });
+    };
+    let mm;
+    const fromRe = /(?:^|[;\n])\s*(?:import|export)\s+(?:type\s+)?[^;"']*?\bfrom\s*["']([^"'\n]+)["']/g;
+    while ((mm = fromRe.exec(content)) !== null) addImp(mm[1], mm.index);
+    const sideRe = /(?:^|[;\n])\s*import\s*["']([^"'\n]+)["']/g;
+    while ((mm = sideRe.exec(content)) !== null) addImp(mm[1], mm.index);
+    const dynRe = /\b(?:import|require)\s*\(\s*["']([^"'\n]+)["']\s*\)/g;
+    while ((mm = dynRe.exec(content)) !== null) addImp(mm[1], mm.index);
+
+    const wasmLitRe = /["'`]([^"'`\n$]*\.wasm)["'`]/gi;
+    while ((mm = wasmLitRe.exec(content)) !== null) {
+      pushUnique(wasmRefs, wasmSeen, mm[1], { ref: mm[1], line: lineOf(mm.index), kind: "literal" }, 60);
+    }
+    // Loader convention: loadWasm("name") resolves to <name>.wasm next to the loader's wasm dir.
+    const loaderRe = /\bload[A-Za-z]*Wasm[A-Za-z]*\s*\(\s*["']([A-Za-z0-9_.-]+)["']/g;
+    while ((mm = loaderRe.exec(content)) !== null) {
+      const ref = mm[1].endsWith(".wasm") ? mm[1] : mm[1] + ".wasm";
+      pushUnique(wasmRefs, wasmSeen, ref, { ref, line: lineOf(mm.index), kind: "loader-name" }, 60);
+    }
+  }
+  // .fungi sources named by manifests / build scripts (used to map .wasm -> .fungi).
+  if (isJsTs || language === "json" || language === "other") {
+    const lineOf2 = (offset) => content.slice(0, offset).split(/\r?\n/).length;
+    let fm;
+    const fungiRe = /["'`]([^"'`\n$]*[A-Za-z0-9_-]\.fungi)["'`]/g;
+    while ((fm = fungiRe.exec(content)) !== null) {
+      pushUnique(fungiRefs, fungiSeen, fm[1], { ref: fm[1], line: lineOf2(fm.index) }, 60);
+    }
+    const wasmInMetaRe = /["'`]([^"'`\n$]*[A-Za-z0-9_-]\.wasm)["'`]/gi;
+    if (!isJsTs) {
+      while ((fm = wasmInMetaRe.exec(content)) !== null) {
+        pushUnique(wasmRefs, wasmSeen, fm[1], { ref: fm[1], line: lineOf2(fm.index), kind: "literal" }, 60);
+      }
+    }
+  }
+
   // Extract package.json scripts/deps as structural signals if JSON
   let packageMeta = null;
   if (path.basename(relPath).toLowerCase() === "package.json") {
@@ -290,6 +337,8 @@ export function parseFile(relPath, content) {
     imports,
     headings,
     docPathRefs,
+    wasmRefs,
+    fungiRefs,
     packageMeta,
     markers: {
       todoCount,

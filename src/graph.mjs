@@ -5,6 +5,7 @@
 
 import * as path from "node:path";
 import { isCodeLanguage, isDocLanguage } from "./parser.mjs";
+import { traceWasmToFungi } from "./wasm-trace.mjs";
 
 const RESOLVE_EXTS = [
   "", ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs",
@@ -155,6 +156,9 @@ export function buildGraph(files) {
     }
   }
 
+  // 2b. Host .mjs -> compiled .wasm -> .fungi source tracing
+  const wasmTrace = traceWasmToFungi(files);
+
   // 3. Assign wiring / connectivity status
   for (const f of files) {
     const isDoc = isDocLanguage(f.language);
@@ -199,11 +203,16 @@ export function buildGraph(files) {
     totalEdges += f.relations.dependencies.length + f.relations.testedBy.length + f.relations.docLinks.length;
   }
 
+  for (const f of files) {
+    totalEdges += (f.relations.loadedByHosts || []).length;
+  }
+
   return {
     categoryCounts,
     statusCounts,
     wiringCounts,
     totalEdges,
+    wasmTrace,
     docDrift: docDrift.slice(0, 200),
   };
 }

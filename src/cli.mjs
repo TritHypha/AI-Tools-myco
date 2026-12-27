@@ -25,7 +25,7 @@ const HELP = [
   "  --branch <name>     Filter index/search to a specific branch",
   "  --worktree <substr> Filter index/search to a specific worktree",
   "  --category <id>     Filter search by category ID",
-  "  --status <status>   Filter search by working|test|planned|deprecated",
+  "  --status <status>   Filter search by unverified|test|planned|deprecated",
   "  --wiring <wiring>   Filter search by connected|entrypoint|unwired|test-only|document",
   "  --no-synonyms       Disable synonym expansion during search",
   "  --no-branches       Skip Y (branches) during index",

@@ -186,7 +186,7 @@ test("mycomap: categories, evidence, status, wiring, secrets, stale, synonyms, a
     const certFile = byPath.get("src/auth/cert-verifier.mjs");
     assert.equal(certFile.primaryCategory, "service-auth");
     assert.ok(certFile.evidence.length > 0, "has classification evidence");
-    assert.equal(certFile.status, "working");
+    assert.equal(certFile.status, "unverified");
     assert.equal(certFile.wiring, "connected");
     assert.ok(certFile.relations.dependents.includes("src/main.mjs"));
     assert.ok(certFile.relations.dependencies.some((d) => d.target === "src/crypto/cipher.mjs"));

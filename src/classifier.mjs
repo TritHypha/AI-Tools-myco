@@ -146,6 +146,80 @@ const SIGNAL_RULES = [
   },
 ];
 
+// Archive directory detection. A directory segment marks archived (deprecated) content when
+// it is exactly an archive word, or has "archive"/"archived"/"archives" as a prefix or suffix
+// token separated by - _ or . (e.g. archive-ts-packages/, ts-packages-archive/, old_archive/).
+// Exceptions: names where "archive" is the product subject (data-archive, galerina-data-archive)
+// and unrelated words that merely contain the letters (architecture, research, archiver).
+const ARCHIVE_WORDS = new Set(["archive", "archived", "archives"]);
+const ARCHIVE_SUBJECT_PREFIXES = new Set(["data", "file", "document", "documents", "doc", "media", "email", "mail", "photo", "digital", "web", "news"]);
+
+export function isArchiveDirSegment(segment) {
+  const s = String(segment || "").toLowerCase();
+  if (ARCHIVE_WORDS.has(s)) return true;
+  const tokens = s.split(/[-_.]+/).filter(Boolean);
+  if (tokens.length < 2) return false;
+  if (ARCHIVE_WORDS.has(tokens[0])) return true;
+  const last = tokens[tokens.length - 1];
+  if (last === "archived") return true;
+  if (last === "archive" || last === "archives") {
+    return !ARCHIVE_SUBJECT_PREFIXES.has(tokens[tokens.length - 2]);
+  }
+  return false;
+}
+
+export function archiveDirFor(posixPath) {
+  const dirs = posixPath.split("/").slice(0, -1);
+  return dirs.find((d) => isArchiveDirSegment(d)) || null;
+}
+
+const SOURCE_CODE_EXT = /\.(fungi|gate|ts|tsx|mts|cts|js|jsx|mjs|cjs|py|rs|go|c|h|cc|cpp|hpp|cu|ps1|sh)$/i;
+
+// Structural artifact kinds for non-source files. Returns { kind, category } or null.
+// Only clearly identifiable artifacts are returned; anything else stays for normal scoring.
+export function structuralArtifact(posixPath, language) {
+  const base = posixPath.split("/").pop() || "";
+  const b = base.toLowerCase();
+  const lower = posixPath.toLowerCase();
+  const dirs = lower.split("/").slice(0, -1);
+  const ext = b.includes(".") ? "." + b.split(".").pop() : "";
+  const isSource = SOURCE_CODE_EXT.test(b);
+  const inDir = (re) => dirs.some((d) => re.test(d));
+
+  if (!isSource && (inDir(/^(fixtures?|__fixtures__|golden|snapshots?|__snapshots__)$/) || /\.(fixture|golden|snap)\.[a-z0-9]+$/.test(b))) {
+    return { kind: "fixture", category: "test" };
+  }
+  if (!isSource && (/(^|[._-])receipts?([._-]|$)/.test(b) || inDir(/^receipts?$/))) {
+    return { kind: "receipt", category: "doc-governance" };
+  }
+  if (ext === ".log" || (!isSource && inDir(/^logs?$/))) {
+    return { kind: "log", category: "service-infra" };
+  }
+  if (!isSource && inDir(/^evidence$/) && [".txt", ".json", ".jsonl", ".tap", ".csv"].includes(ext)) {
+    return { kind: "evidence", category: "doc-governance" };
+  }
+  if (
+    ext === ".wat" || ext === ".wasm" || ext === ".tsbuildinfo" ||
+    b === "sbom.json" || b === "galerina-package.json" || /\.lock$/.test(b) || b === "package-lock.json" || /\.lmanifest(\.json)?$/.test(b) || b === "build-manifest.json" ||
+    dirs.includes(".graph") || inDir(/^generated$/)
+  ) {
+    return { kind: "generated", category: ext === ".wat" || ext === ".wasm" ? "service-compute" : "config" };
+  }
+  if ([".csv", ".tsv", ".jsonl", ".ndjson"].includes(ext)) {
+    return { kind: "data", category: "service-data" };
+  }
+  if (!isSource && inDir(/^data$/) && [".json", ".xml", ".yaml", ".yml"].includes(ext)) {
+    return { kind: "data", category: "service-data" };
+  }
+  if (!isSource && inDir(/^(results|benchmark-results)$/) && [".json", ".txt", ".csv"].includes(ext)) {
+    return { kind: "data", category: "service-data" };
+  }
+  if (/^licen[cs]e(\.(md|txt))?$/.test(b)) {
+    return { kind: "license", category: "doc-governance" };
+  }
+  return null;
+}
+
 function addScore(scores, evidence, category, weight, kind, signal, line) {
   scores.set(category, (scores.get(category) || 0) + weight);
   if (evidence.length < 40) {
@@ -298,18 +372,46 @@ export function classifyFile(relPath, parsed, content) {
     }
   }
 
+  // 2b. Structural artifact kind (fixture, receipt, log, evidence, generated, data, license).
+  const artifact = structuralArtifact(posix, parsed.language);
+  if (artifact) {
+    addScore(scores, evidence, artifact.category, 10, "path", artifact.kind + " artifact: " + base);
+  }
+
   // Rank categories
   const ranked = [...scores.entries()].sort((a, b) => b[1] - a[1]);
+  // Domain category of compiled output, ignoring the generic "wasm" compute path signal.
+  let generatedDomain = null;
+  if (artifact && artifact.kind === "generated" && artifact.category === "service-compute" && !assertedCategory) {
+    const dom = ranked.find(([cat, sc]) => cat !== "service-compute" && sc >= 6 && cat.startsWith("service-"));
+    if (dom) generatedDomain = dom[0];
+  }
+
   const MIN_PRIMARY_SCORE = 4;
 
   let primaryCategory = "unknown";
   let confidence = "none";
   let basis = "INFERRED";
 
-  if (assertedCategory) {
+  if (artifact && artifact.kind !== "generated" && assertedCategory !== "test") {
+    // The structural role of a non-source artifact outweighs incidental domain keywords.
+    primaryCategory = artifact.category;
+    confidence = "high";
+    basis = "ASSERTED";
+  } else if (assertedCategory) {
     primaryCategory = assertedCategory;
     confidence = "high";
     basis = "ASSERTED";
+  } else if (artifact && artifact.kind === "generated" && !generatedDomain) {
+    // Generated output: compiled .wat/.wasm keeps a confident domain category (e.g. auth);
+    // otherwise classify by what it is (compiled output -> service-compute, build metadata -> config).
+    primaryCategory = artifact.category;
+    confidence = "medium";
+    basis = "ASSERTED";
+  } else if (generatedDomain) {
+    primaryCategory = generatedDomain;
+    basis = "INFERRED";
+    confidence = "medium";
   } else if (ranked.length > 0 && ranked[0][1] >= MIN_PRIMARY_SCORE) {
     primaryCategory = ranked[0][0];
     basis = "INFERRED";
@@ -321,12 +423,16 @@ export function classifyFile(relPath, parsed, content) {
     .slice(0, 3)
     .map(([cat]) => cat);
 
-  // 3. Implementation Status: working | test | planned | deprecated
-  let status = "working";
+  // 3. Implementation Status: unverified | test | planned | deprecated
+  // "unverified" is the default: mycomap reads structure only and never builds, runs, or
+  // tests code, so it cannot claim a file is "working".
+  let status = "unverified";
+  const archiveDir = archiveDirFor(posix);
   if (primaryCategory === "test" || isTestPath) {
     status = "test";
   } else if (
-    /(^|\/)(archive|archived|deprecated|legacy|retired|obsolete|old)(\/|$)/i.test(posix) ||
+    archiveDir ||
+    /(^|\/)(deprecated|legacy|retired|obsolete|old)(\/|$)/i.test(posix) ||
     /(deprecated|legacy|retired|obsolete)/i.test(baseLower) ||
     parsed.markers.hasDeprecated
   ) {
@@ -346,12 +452,17 @@ export function classifyFile(relPath, parsed, content) {
     ? evidence.slice(0, 5)
     : evidence.filter((e) => relevantCats.has(e.category)).slice(0, 12);
 
+  if (archiveDir) {
+    filteredEvidence.push({ kind: "path", signal: "archive directory: " + archiveDir, category: primaryCategory });
+  }
+
   return {
     primaryCategory,
     secondaryCategories,
     confidence,
     basis,
     status,
+    artifactKind: artifact ? artifact.kind : null,
     evidence: filteredEvidence,
   };
 }

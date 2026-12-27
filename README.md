@@ -2,7 +2,7 @@
 
 **Graph-like structural intent indexer, auto-documentation generator, and multi-plane (X/Y/Z) search tool** for software engineering projects, mathematical documents, and engineering documents.
 
-Built to complement `myco`: while `myco` indexes exact text tokens for fast search, `mycomap` maps **what each file is, why it exists, how it is wired, whether it is working/planned/deprecated, and where it lives across your working tree (X), Git branches (Y), and Git worktrees (Z)** — without ever modifying your code or checking out branches.
+Built to complement `myco`: while `myco` indexes exact text tokens for fast search, `mycomap` maps **what each file is, why it exists, how it is wired, whether it is unverified/planned/deprecated/test, and where it lives across your working tree (X), Git branches (Y), and Git worktrees (Z)** — without ever modifying your code or checking out branches.
 
 ## Core Capabilities
 
@@ -11,7 +11,11 @@ Built to complement `myco`: while `myco` indexes exact text tokens for fast sear
    - Docs, Math & Engineering: `doc-architecture`, `doc-governance`, `doc-math`, `doc-engineering`
    - Fallback: `unknown`
 2. **Evidence-Backed Classification**: Every classification records locator-only evidence (path signals, functions/flows/gates, imports, document headings, keywords), confidence (`high`/`medium`/`low`/`none`), and basis (`ASSERTED` vs `INFERRED`).
-3. **Implementation Status & Wiring**: Distinguishes `working`, `test`, `planned`, and `deprecated`, and detects `connected`, `entrypoint`, `unwired`, `test-only`, and `document` wiring.
+3. **Implementation Status & Wiring**: Distinguishes `unverified`, `test`, `planned`, and `deprecated`, and detects `connected`, `entrypoint`, `unwired`, `test-only`, and `document` wiring.
+   - `unverified` is the default. mycomap only reads structure; it never builds, runs, or tests code, so it does not claim a file is "working". The earlier `working` label meant only "not test, planned, or deprecated".
+   - `deprecated` includes files inside archive directories, including prefixed or suffixed names such as `archive-ts-packages/`, `pkgs-archive/`, and `old_archived/`. Matching is by whole name token, so `architecture/`, `research/`, `archiver`, and product names such as `data-archive/` or `galerina-data-archive/` are not treated as archives. A file name containing "archive" does not count; only directory names do.
+   - **Host `.wasm` tracing**: `.wasm` artifacts are recorded by path and size only (their bytes are never read). When a host `.mjs`/`.js`/`.ts` loads a `.wasm` (literal path, `new URL(...)`, or `loadWasm("name")`), mycomap links the host to the `.fungi` source the artifact was compiled from. The mapping comes from a build manifest or build script that names both files (`ASSERTED`), otherwise from a unique matching stem with `-`/`_`/case ignored, preferring the same package (`INFERRED`). Multi-line `import { ... } from` statements are resolved too. Links are recorded in `relations.loadedByHosts` (on the `.fungi`), `relations.loadedWasm` (on the host), and `relations.compiledFrom` (on the `.wasm`).
+   - **Structural artifacts**: clearly identifiable non-source files get fixed categories: fixtures/golden/snapshots -> `test`; receipts and files under `evidence/` -> `doc-governance`; `LICENSE` -> `doc-governance`; `*.log` and `logs/` -> `service-infra`; CSV/TSV/JSONL data, `data/` datasets, and `results/` outputs -> `service-data`; generated build metadata (`sbom.json`, `*.lmanifest`, `build-manifest.json`, `.graph/`, lockfiles, `*.tsbuildinfo`, `generated/`) -> `config`; compiled `.wat`/`.wasm` -> `service-compute` unless a confident domain category applies. Each record carries `artifactKind`. Genuinely unclear files stay `unknown`.
 4. **Relationship Graph**: Maps dependencies, dependents, covering tests (`ASSERTED` imports and `INFERRED` naming), and doc-to-code links.
 5. **X / Y / Z Multi-Plane Indexing, Visual Graph & Search**:
    - **X**: Working tree on disk
