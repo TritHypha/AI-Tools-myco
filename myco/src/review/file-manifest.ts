@@ -35,6 +35,7 @@ import { createHash } from "node:crypto";
 import { createReadStream, promises as fs } from "node:fs";
 import * as path from "node:path";
 import { MYCOMAP_CACHE_ERROR, assertNotMycomapCacheLocation, isMycomapCacheLocation, isMycomapCachePath, resolvesIntoMycomapCache } from "../util/mycomap-cache.ts";
+import { SECRET_FILE_ERROR, assertNotSecretLocation, isSecretLocation, isSecretPath, resolvesIntoSecretPath } from "../util/secret-files.ts";
 
 import type { SearchGraph } from "../graph/model.ts";
 import { INDEX_DIR } from "../graph/store.ts";
@@ -102,7 +103,7 @@ export function citeOf(source: ManifestSource, relPath: string, line?: number): 
 }
 
 export async function readFileManifest(root: string): Promise<FileManifest | "absent" | "invalid"> {
-  if (await isMycomapCacheLocation(root)) return "invalid";
+  if (await isMycomapCacheLocation(root) || await isSecretLocation(root)) return "invalid";
   let text: string;
   try {
     text = await fs.readFile(path.join(root, INDEX_DIR, FILE_MANIFEST), "utf8");
@@ -132,14 +133,14 @@ export async function readFileManifest(root: string): Promise<FileManifest | "ab
   const manifest = v as FileManifest;
   const cachePaths = new Set<string>();
   for (const e of manifest.files) {
-    if (!isMycomapCachePath(e.path)) continue;
+    if (!isMycomapCachePath(e.path) && !isSecretPath(e.path)) continue;
     if (cachePaths.has(e.path)) return "invalid";
     cachePaths.add(e.path);
   }
   if (cachePaths.size === 0) return manifest;
   // An inconsistent original count must not become consistent after filtering.
   if (manifest.fileCount !== manifest.files.length) return "invalid";
-  const files = manifest.files.filter((e) => !isMycomapCachePath(e.path));
+  const files = manifest.files.filter((e) => !isMycomapCachePath(e.path) && !isSecretPath(e.path));
   return { ...manifest, files, fileCount: files.length };
 }
 
@@ -154,6 +155,7 @@ export async function writeFileManifest(
   opts: { pinnedCommit?: string | null; now?: number } = {},
 ): Promise<FileManifest> {
   await assertNotMycomapCacheLocation(root);
+  await assertNotSecretLocation(root);
   const pinnedCommit = opts.pinnedCommit ?? null;
   const prev = pinnedCommit ? null : await readFileManifest(root);
   const prior = new Map<string, FileManifestEntry>();
@@ -162,7 +164,7 @@ export async function writeFileManifest(
   if (pinnedCommit) for (const e of pinnedListing(root, pinnedCommit).entries) blobs.set(e.relPath, e.blob);
 
   const files: FileManifestEntry[] = [];
-  const recs = [...graph.files()].filter((r) => !isMycomapCachePath(r.path))
+  const recs = [...graph.files()].filter((r) => !isMycomapCachePath(r.path) && !isSecretPath(r.path))
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   for (const rec of recs) {
     let digest: string | null = null;
@@ -177,6 +179,7 @@ export async function writeFileManifest(
         } else {
           const abs = path.join(root, ...rec.path.split("/"));
           if (await resolvesIntoMycomapCache(abs)) throw new Error(MYCOMAP_CACHE_ERROR);
+          if (await resolvesIntoSecretPath(abs)) throw new Error(SECRET_FILE_ERROR);
           digest = await streamSha256(abs);
         }
       } catch {
@@ -222,7 +225,7 @@ export async function verifyFileManifest(root: string, graph: SearchGraph): Prom
   if (m === "invalid") {
     return { state: "unusable", reasons: [`${INDEX_DIR}/${FILE_MANIFEST} is malformed`], source: null, fileCount: null };
   }
-  return { ...compareManifest(m, [...graph.files()].map((r) => r.path).filter((p) => !isMycomapCachePath(p))), source: m.source, fileCount: m.fileCount };
+  return { ...compareManifest(m, [...graph.files()].map((r) => r.path).filter((p) => !isMycomapCachePath(p) && !isSecretPath(p))), source: m.source, fileCount: m.fileCount };
 }
 
 /** Pure comparison (exported for tests). */
@@ -256,7 +259,7 @@ export function compareManifest(m: FileManifest, graphPaths: string[]): { state:
  * lexicographically first term of 3+ word characters. null if the graph has none.
  */
 export function chooseProbe(graph: SearchGraph): { path: string; term: string } | null {
-  const recs = [...graph.files()].filter((r) => !isMycomapCachePath(r.path))
+  const recs = [...graph.files()].filter((r) => !isMycomapCachePath(r.path) && !isSecretPath(r.path))
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   for (const rec of recs) {
     if (rec.contentSkip !== undefined) continue;
@@ -310,12 +313,12 @@ export async function checkContentDrift(
   opts: { deep?: boolean } = {},
 ): Promise<ContentDriftReport> {
   const deep = opts.deep === true;
-  if (await isMycomapCacheLocation(root)) {
+  if (await isMycomapCacheLocation(root) || await isSecretLocation(root)) {
     const r = emptyReport(m.source.pinned ? (deep ? "pinned-deep" : "pinned") : (deep ? "deep" : "quick"));
     r.error = MYCOMAP_CACHE_ERROR;
     return r;
   }
-  m = { ...m, files: m.files.filter((e) => !isMycomapCachePath(e.path)) };
+  m = { ...m, files: m.files.filter((e) => !isMycomapCachePath(e.path) && !isSecretPath(e.path)) };
   if (m.source.pinned) {
     const r = emptyReport(deep ? "pinned-deep" : "pinned");
     if (!deep) return r;
@@ -343,7 +346,7 @@ export async function checkContentDrift(
   if (unsafe !== undefined) { r.error = `manifest path ${JSON.stringify(unsafe.path)} is not a safe repo-relative path`; return r; }
   for (const e of m.files) {
     const abs = path.join(root, ...e.path.split("/"));
-    if (await resolvesIntoMycomapCache(abs)) { r.unreadable.push(e.path); continue; }
+    if (await resolvesIntoMycomapCache(abs) || await resolvesIntoSecretPath(abs)) { r.unreadable.push(e.path); continue; }
     let st: import("node:fs").Stats;
     try {
       st = await fs.lstat(abs);

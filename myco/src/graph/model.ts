@@ -18,6 +18,7 @@
 
 import { isCanonicalIndexPath } from "./index-contract.ts";
 import { isMycomapCachePath } from "../util/mycomap-cache.ts";
+import { isSecretPath } from "../util/secret-files.ts";
 
 export type FileId = number;
 
@@ -137,7 +138,7 @@ export class SearchGraph {
         : { id, path, mtimeMs, size };
     this.filesById.set(id, record);
     this.idByPath.set(path, id);
-    if (isMycomapCachePath(path)) this.mycomapFiles++;
+    if (isMycomapCachePath(path) || isSecretPath(path)) this.mycomapFiles++;
     this.forward.set(id, termCounts);
 
     for (const [term, count] of termCounts) {
@@ -158,7 +159,7 @@ export class SearchGraph {
     if (this.mycomapFiles === 0) return this;
     const copy = new SearchGraph();
     for (const rec of this.filesById.values()) {
-      if (isMycomapCachePath(rec.path)) continue;
+      if (isMycomapCachePath(rec.path) || isSecretPath(rec.path)) continue;
       copy.setFile(rec.path, rec.mtimeMs, rec.size, this.forward.get(rec.id) ?? new Map(),
         rec.contentSkip, rec.omittedOverlongTerms ?? 0, rec.unknown);
     }
@@ -189,7 +190,7 @@ export class SearchGraph {
     for (const [term, ids] of this.names) {
       if (ids.delete(id) && ids.size === 0) this.names.delete(term);
     }
-    if (isMycomapCachePath(path)) this.mycomapFiles--;
+    if (isMycomapCachePath(path) || isSecretPath(path)) this.mycomapFiles--;
     this.forward.delete(id);
     this.filesById.delete(id);
     this.idByPath.delete(path);

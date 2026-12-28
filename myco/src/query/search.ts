@@ -13,6 +13,7 @@
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import { MYCOMAP_CACHE_ERROR, isMycomapCacheLocation } from "../util/mycomap-cache.ts";
+import { SECRET_FILE_ERROR, isSecretLocation, isSecretPath, resolvesIntoSecretPath } from "../util/secret-files.ts";
 
 import type { FileId, SearchGraph, UnknownMarker } from "../graph/model.ts";
 import { foldCase, hasUpper, wordScanner } from "../util/normalize.ts";
@@ -724,6 +725,7 @@ export async function search(
 ): Promise<SearchOutcome> {
   if (query === "") return { error: "empty query" };
   if (await isMycomapCacheLocation(root)) return { error: MYCOMAP_CACHE_ERROR };
+  if (await isSecretLocation(root)) return { error: SECRET_FILE_ERROR };
   graph = graph.withoutMycomapCache();
   // Refuse known exponential shapes before compilation. This is only a first
   // filter: every accepted raw regex still runs in the killable worker below.
@@ -819,8 +821,9 @@ export async function search(
       budgetExceeded = true;
       break;
     }
-      searched++;
       const abs = path.join(root, rec.path);
+      if (isSecretPath(rec.path) || await resolvesIntoSecretPath(abs)) continue;
+      searched++;
       let hits: Match[];
       let excludedByBoundary = false;
       if (regexExecutor !== undefined) {
@@ -921,6 +924,7 @@ export async function searchFile(
 ): Promise<SearchOutcome> {
   if (query === "") return { error: "empty query" };
   if (await isMycomapCacheLocation(absFile)) return { error: MYCOMAP_CACHE_ERROR };
+  if (await isSecretLocation(absFile)) return { error: SECRET_FILE_ERROR };
   let fileStat: import("node:fs").Stats;
   try {
     fileStat = await fs.lstat(absFile);

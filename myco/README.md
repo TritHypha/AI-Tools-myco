@@ -70,11 +70,17 @@ Myco always excludes the generated storage of all five apps: `.mycomap`,
 `.docgen`, `.lookup-cache`, `.lookupcache`, `.lookup-cache-pending`,
 `.project-cache`, `.project-cache-config`, and custom locations registered by
 project-cache. It does not follow symbolic links during directory walks.
-Its secret guard withholds secret-looking terms from the stored index, but a
-search can still read a file and display matching content. Do not point Myco at
-directories containing secrets unless those files are excluded by ignore rules;
-for a stricter exclusion, use mycomap or project-cache. Do not use
-`--no-secret-guard` on sensitive projects.
+Myco also unconditionally excludes secret files and directories by path —
+including `.env*`, `*.env`, `.cookie`, `bitcoin.conf`, `receiving.local`,
+wallet files (`wallet.dat`, `wallet*.json/bak/key`, `wallets/`), private keys
+(`private*key*`, `id_rsa*`, `id_ed25519*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`,
+`*.kdbx`), `credentials*`, `secrets*`, `.npmrc`, `.pypirc`, `.netrc`,
+`.git-credentials`, and `keys/`, `secrets/`, `.ssh/`, `.aws/`, `.gnupg/`, and
+`gdpr-agent/` folders — across indexing, existing indexes, search, graph views,
+and Git branches. No ignore rule, Git tracking, or CLI flag can re-enable them.
+For ordinary files, Myco's secret guard also withholds secret-looking terms from
+the stored index by default; do not use `--no-secret-guard` on sensitive
+projects.
 
 ### Tests
 

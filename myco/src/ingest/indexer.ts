@@ -17,6 +17,7 @@ import { legacyMycomapCount, loadGraph, saveGraph } from "../graph/store.ts";
 import type { SaveOutcome } from "../graph/store.ts";
 import { looksBinary } from "../util/binary.ts";
 import { assertNotMycomapCacheLocation, isMycomapCachePath } from "../util/mycomap-cache.ts";
+import { assertNotSecretLocation, isSecretPath } from "../util/secret-files.ts";
 import { isConfiguredProjectCache, projectCacheLocations } from "../util/project-cache.ts";
 import { countTerms } from "./tokenize.ts";
 import { walk } from "./walk.ts";
@@ -115,6 +116,7 @@ export async function buildIndex(
   submodulePaths: string[];
 }> {
   await assertNotMycomapCacheLocation(root);
+  await assertNotSecretLocation(root);
   const prior = await loadGraph(root);
   const graph = prior?.graph ?? new SearchGraph();
 
@@ -153,11 +155,11 @@ export async function buildIndex(
   let metas: FileMeta[];
   if (pinned) {
     stats.pinnedCommit = pinned.commit;
-    skippedSymlinkPaths.push(...pinned.symlinks.filter((p) => !isMycomapCachePath(p)));
-    submodulePaths.push(...[...pinned.submodules, ...pinned.other].filter((p) => !isMycomapCachePath(p)));
+    skippedSymlinkPaths.push(...pinned.symlinks.filter((p) => !isMycomapCachePath(p) && !isSecretPath(p)));
+    submodulePaths.push(...[...pinned.submodules, ...pinned.other].filter((p) => !isMycomapCachePath(p) && !isSecretPath(p)));
     // Same always-skipped folders as the working-folder walk (.git, .myco at any depth),
     // so a committed index or nested repo dir is never indexed into itself.
-    const alwaysSkipped = (p: string): boolean => isMycomapCachePath(p) || p.split("/").some((seg) => seg === ".git" || seg === ".myco");
+    const alwaysSkipped = (p: string): boolean => isMycomapCachePath(p) || isSecretPath(p) || p.split("/").some((seg) => seg === ".git" || seg === ".myco");
     metas = pinned.entries.filter((e) => !alwaysSkipped(e.relPath)).map((e) => {
       blobByPath.set(e.relPath, e.blob);
       const large = e.size > opts.maxFileSize;
@@ -179,7 +181,7 @@ export async function buildIndex(
   const projectCaches = projectCacheLocations();
 
   for (const meta of metas) {
-    if (isMycomapCachePath(meta.relPath) || isConfiguredProjectCache(path.join(root, meta.relPath), projectCaches)) continue;
+    if (isMycomapCachePath(meta.relPath) || isSecretPath(meta.relPath) || isConfiguredProjectCache(path.join(root, meta.relPath), projectCaches)) continue;
     seen.add(meta.relPath);
     const existing = graph.fileByPath(meta.relPath);
     // A file beyond what one JS string can hold cannot be tokenized in-process.

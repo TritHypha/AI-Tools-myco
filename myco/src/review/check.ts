@@ -17,6 +17,7 @@ import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import { MYCOMAP_CACHE_ERROR, assertNotMycomapCacheLocation, isMycomapCachePath, resolvesIntoMycomapCache } from "../util/mycomap-cache.ts";
+import { assertNotSecretLocation, isSecretPath, resolvesIntoSecretPath } from "../util/secret-files.ts";
 
 import { INDEX_DIR, INDEX_FILE, MANIFEST_FILE, loadGraphOutcome } from "../graph/store.ts";
 import { git } from "../query/branches.ts";
@@ -126,9 +127,10 @@ export function mergeRules(partial: unknown, source: string): ReviewRules {
 /** Rules source order: explicit --rules file, .myco/review-rules.json, myco.config.json "review", defaults. */
 export async function loadRules(root: string, explicit?: string): Promise<{ rules: ReviewRules; source: string }> {
   await assertNotMycomapCacheLocation(root);
-  if (explicit !== undefined) await assertNotMycomapCacheLocation(explicit);
+  await assertNotSecretLocation(root);
+  if (explicit !== undefined) { await assertNotMycomapCacheLocation(explicit); await assertNotSecretLocation(explicit); }
   const tryRead = async (p: string): Promise<string | null> => {
-    if (await resolvesIntoMycomapCache(p)) return null;
+    if (await resolvesIntoMycomapCache(p) || await resolvesIntoSecretPath(p)) return null;
     return fs.readFile(p, "utf8").catch(() => null);
   };
   if (explicit !== undefined) {
@@ -340,7 +342,7 @@ export async function reviewRepo(rootIn: string, opts: ReviewOptions = {}): Prom
   tracked = pinned
     ? await gitList(root, ["ls-tree", "-r", "-z", "--name-only", "--full-tree", pinned])
     : await gitList(root, ["ls-files", "-z", "--cached"]);
-  if (tracked !== null) tracked = tracked.filter((p) => p !== ".myco" && !p.startsWith(".myco/") && !isMycomapCachePath(p));
+  if (tracked !== null) tracked = tracked.filter((p) => p !== ".myco" && !p.startsWith(".myco/") && !isMycomapCachePath(p) && !isSecretPath(p));
   if (tracked === null) {
     add("index.vs-git", "Indexed files vs git ls-files", "PASS", "not a git repository — nothing to compare against");
   } else if (indexed === null) {
@@ -530,7 +532,7 @@ async function reviewResults(root: string, rules: ReviewRules, add: Add): Promis
     const summary = await readJson(path.join(qdir, "summary.json")) as Record<string, unknown> | undefined;
     if (!hasMd) missingSummary.push(`${q}: summary.md missing`);
     if (summary === undefined || typeof summary !== "object" || summary === null) { missingSummary.push(`${q}: summary.json missing or not valid JSON`); continue; }
-    if (typeof summary["path"] === "string" && isMycomapCachePath(summary["path"])) {
+    if (typeof summary["path"] === "string" && (isMycomapCachePath(summary["path"]) || isSecretPath(summary["path"]))) {
       refused.push(q + ": " + MYCOMAP_CACHE_ERROR);
       continue;
     }

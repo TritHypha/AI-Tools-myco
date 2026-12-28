@@ -6,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { terminalData } from './util/terminal.ts';
 import { assertNotMycomapCacheLocation, isMycomapCacheLocation, isMycomapCachePath, isMycomapCacheSegment } from './util/mycomap-cache.ts';
+import { assertNotSecretLocation, isSecretLocation, isSecretPath, isSecretSegment } from './util/secret-files.ts';
 import { isConfiguredProjectCache } from './util/project-cache.ts';
 
 export const LINK_SCHEMA = 'myco.links.v1';
@@ -104,10 +105,10 @@ export async function scanLinks(root: string, limits: Limits = DEFAULT_LIMITS): 
     } catch { report('UNPARSEABLE'); return; }
     if (/^(?:\\\\|\/\/)/.test(target)) { report('EXCLUDED'); return; }
     if (!target || /[\r\n\0]/.test(target)) { report('UNPARSEABLE'); return; }
-    if (target.split(/[\\/]/).some(p => excluded.has(p)) || isMycomapCachePath(target)) { report('EXCLUDED'); return; }
+    if (target.split(/[\\/]/).some(p => excluded.has(p)) || isMycomapCachePath(target) || isSecretPath(target)) { report('EXCLUDED'); return; }
     const resolved = path.resolve(path.dirname(path.join(root, source)), target);
     const relative = path.relative(root, resolved);
-    if (isMycomapCachePath(relative) || isConfiguredProjectCache(resolved)) { report('EXCLUDED'); return; }
+    if (isMycomapCachePath(relative) || isSecretPath(relative) || isConfiguredProjectCache(resolved)) { report('EXCLUDED'); return; }
     if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
       report('EXCLUDED');
       return;
@@ -137,7 +138,7 @@ export async function scanLinks(root: string, limits: Limits = DEFAULT_LIMITS): 
       for await (const ent of stream) {
         if (!budget()) break;
         if (++entries > limits.maxEntries) { issue('ENTRY_LIMIT'); halted = true; break; }
-        if (excluded.has(ent.name) || isMycomapCacheSegment(ent.name)) continue;
+        if (excluded.has(ent.name) || isMycomapCacheSegment(ent.name) || isSecretSegment(ent.name)) continue;
         if (isConfiguredProjectCache(path.join(dir, ent.name))) continue;
         const full = path.join(dir, ent.name), rel = path.relative(root, full);
         if (ent.isSymbolicLink()) { issue(`SYMLINK_SOURCE:${rel}`); continue; }
@@ -180,7 +181,7 @@ export async function scanLinks(root: string, limits: Limits = DEFAULT_LIMITS): 
     } catch (e) { issue(`DIRECTORY_READ:${path.relative(root, dir)}:${errorCode(e)}`); }
   }
   try {
-    if (await isMycomapCacheLocation(root)) {
+    if (await isMycomapCacheLocation(root) || await isSecretLocation(root)) {
       issue('MYCOMAP_CACHE_EXCLUDED');
     } else {
     const rootStat = await fs.lstat(root);
@@ -205,6 +206,8 @@ export async function startLinkMonitor(rootInput: string, snapshotInput: string,
   const root = path.resolve(rootInput), snapshotPath = path.resolve(snapshotInput);
   await assertNotMycomapCacheLocation(root);
   await assertNotMycomapCacheLocation(snapshotPath);
+  await assertNotSecretLocation(root);
+  await assertNotSecretLocation(snapshotPath);
   const limits = { ...DEFAULT_LIMITS, ...overrides };
   for (const [key, value] of Object.entries(limits)) {
     if (!Number.isSafeInteger(value) || value < 1 || value > DEFAULT_LIMITS[key as keyof Limits] * 10)
@@ -289,7 +292,7 @@ export async function startLinkMonitor(rootInput: string, snapshotInput: string,
         for (const dir of dirs) if (!watchers.has(dir)) {
           try {
             const w = watch(dir, (_event, filename) => {
-              if (filename != null && isMycomapCachePath(String(filename))) return;
+              if (filename != null && (isMycomapCachePath(String(filename)) || isSecretPath(String(filename)))) return;
               signal(path.join(dir, String(filename ?? '*')));
             });
             w.on('error', () => { w.close(); watchers.delete(dir); watchErrors.add(dir); signal(dir, 'WATCH_ERROR'); });

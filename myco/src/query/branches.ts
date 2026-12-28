@@ -25,6 +25,7 @@ import { isConfiguredProjectCache, projectCacheLocations } from "../util/project
 import type { MatchMode } from "./search.ts";
 import { terminalData } from "../util/terminal.ts";
 import { MYCOMAP_CACHE_ERROR, MYCOMAP_GIT_EXCLUDES, assertNotMycomapCacheLocation, isMycomapCacheLocation, isMycomapCachePath, resolvesIntoMycomapCache } from "../util/mycomap-cache.ts";
+import { SECRET_FILE_ERROR, SECRET_GIT_EXCLUDES, assertNotSecretLocation, isSecretLocation, isSecretPath, resolvesIntoSecretPath } from "../util/secret-files.ts";
 
 export interface GitResult { code: number; stdout: string; stderr: string; }
 
@@ -268,7 +269,7 @@ async function countFiles(t: Target, top: string): Promise<number | null> {
   if (r.code !== 0) return null;
   const caches = projectCacheLocations();
   const base = t.kind === "branch" ? top : t.dir!;
-  return r.stdout.split("\0").filter((s) => s !== "" && !isMycomapCachePath(s) && !isConfiguredProjectCache(path.join(base, s), caches)).length;
+  return r.stdout.split("\0").filter((s) => s !== "" && !isMycomapCachePath(s) && !isSecretPath(s) && !isConfiguredProjectCache(path.join(base, s), caches)).length;
 }
 
 // ---------------------------------------------------------------------------
@@ -373,6 +374,8 @@ export async function searchTree(
 ): Promise<{ dir: string; results: TargetResult[]; errors: string[]; filterErrors: string[]; coverage: Coverage }> {
   await assertNotMycomapCacheLocation(root);
   await assertNotMycomapCacheLocation(top);
+  await assertNotSecretLocation(root);
+  await assertNotSecretLocation(top);
   const { targets, errors, filterErrors, all } = await listTargets(top, opts.filter);
   const qdir = path.join(root, ".myco", "results", queryToken(pattern));
   const repoName = path.basename(top);
@@ -397,16 +400,16 @@ export async function searchTree(
     await writeTargetJson(tdir, t);
     let res: GitResult;
     if (t.kind === "branch") {
-      res = await git(top, [...grepArgs(pattern, opts), t.commit, "--", ".", ":(exclude).myco", ...MYCOMAP_GIT_EXCLUDES]);
-    } else if (await isMycomapCacheLocation(t.dir!)) {
+      res = await git(top, [...grepArgs(pattern, opts), t.commit, "--", ".", ":(exclude).myco", ...MYCOMAP_GIT_EXCLUDES, ...SECRET_GIT_EXCLUDES]);
+    } else if (await isMycomapCacheLocation(t.dir!) || await isSecretLocation(t.dir!)) {
       res = { code: 1, stdout: "", stderr: "" };
     } else {
       const exists = await fs.stat(t.dir!).then((s) => s.isDirectory(), () => false);
       res = exists
-        ? await git(t.dir!, [...grepArgs(pattern, opts), "--untracked", "--", ".", ":(exclude).myco", ...MYCOMAP_GIT_EXCLUDES])
+        ? await git(t.dir!, [...grepArgs(pattern, opts), "--untracked", "--", ".", ":(exclude).myco", ...MYCOMAP_GIT_EXCLUDES, ...SECRET_GIT_EXCLUDES])
         : { code: 128, stdout: "", stderr: `worktree path not readable: ${t.dir}` };
     }
-    const targetExcluded = t.kind === "worktree" && await isMycomapCacheLocation(t.dir!);
+    const targetExcluded = t.kind === "worktree" && (await isMycomapCacheLocation(t.dir!) || await isSecretLocation(t.dir!));
     const files = targetExcluded ? 0 : res.code === 0 || res.code === 1 ? await countFiles(t, top) : null;
     // git grep: 0 = hits, 1 = none, anything else = could not read.
     if (res.code !== 0 && res.code !== 1) {
@@ -419,8 +422,8 @@ export async function searchTree(
     }
     const hits: TreeHit[] = [];
     for (const hit of parseGrepZ(res.stdout, t.kind === "branch" ? `${t.commit}:` : "")) {
-      if (targetExcluded || isMycomapCachePath(hit.path) || isConfiguredProjectCache(path.join(t.kind === "branch" ? top : t.dir!, hit.path))) continue;
-      if (t.kind === "worktree" && await resolvesIntoMycomapCache(path.join(t.dir!, hit.path))) continue;
+      if (targetExcluded || isMycomapCachePath(hit.path) || isSecretPath(hit.path) || isConfiguredProjectCache(path.join(t.kind === "branch" ? top : t.dir!, hit.path))) continue;
+      if (t.kind === "worktree" && (await resolvesIntoMycomapCache(path.join(t.dir!, hit.path)) || await resolvesIntoSecretPath(path.join(t.dir!, hit.path)))) continue;
       hits.push(hit);
     }
     const short = t.commit.slice(0, 12);
@@ -534,7 +537,10 @@ export async function compareTree(
   const p = relPath.split(path.sep).join("/").replace(/^\.\//, "");
   await assertNotMycomapCacheLocation(root);
   await assertNotMycomapCacheLocation(top);
+  await assertNotSecretLocation(root);
+  await assertNotSecretLocation(top);
   if (isMycomapCachePath(relPath) || isMycomapCachePath(p) || isConfiguredProjectCache(path.join(top, p)) || isConfiguredProjectCache(path.join(root, p))) throw new Error(MYCOMAP_CACHE_ERROR);
+  if (isSecretPath(relPath) || isSecretPath(p)) throw new Error(SECRET_FILE_ERROR);
   const { targets, errors, filterErrors, all } = await listTargets(top, filter);
   const qdir = path.join(root, ".myco", "results", `compare__${queryToken(p)}`);
   const coverage: Coverage = {
@@ -600,6 +606,8 @@ export async function compareTree(
       }
     } else if (await isMycomapCacheLocation(t.dir!) || await isMycomapCacheLocation(path.join(t.dir!, ...p.split("/")))) {
       row = { ...pick(t), state: "error", detail: MYCOMAP_CACHE_ERROR };
+    } else if (await isSecretLocation(t.dir!) || await isSecretLocation(path.join(t.dir!, ...p.split("/")))) {
+      row = { ...pick(t), state: "error", detail: SECRET_FILE_ERROR };
     } else {
       coverage.worktrees.searched++;
       const abs = path.join(t.dir!, ...p.split("/"));
@@ -689,7 +697,7 @@ async function buildThread(
     }
   };
   if (base) {
-    const r = await git(top, ["log", "--no-color", "-p", "-U0", fmt, base.commit, "--", literal(p), ...MYCOMAP_GIT_EXCLUDES]);
+    const r = await git(top, ["log", "--no-color", "-p", "-U0", fmt, base.commit, "--", literal(p), ...MYCOMAP_GIT_EXCLUDES, ...SECRET_GIT_EXCLUDES]);
     if (r.code === 0) add(base.ref, r.stdout);
   }
   const entries: ThreadEntry[] = [];
@@ -697,13 +705,13 @@ async function buildThread(
     if (t.kind === "branch") {
       if (base && t.name === base.ref) continue;
       const range = base ? `${base.commit}..${t.commit}` : t.commit;
-      const r = await git(top, ["log", "--no-color", "-p", "-U0", fmt, range, "--", literal(p), ...MYCOMAP_GIT_EXCLUDES]);
+      const r = await git(top, ["log", "--no-color", "-p", "-U0", fmt, range, "--", literal(p), ...MYCOMAP_GIT_EXCLUDES, ...SECRET_GIT_EXCLUDES]);
       if (r.code === 0) add(t.name, r.stdout);
     } else {
-      if (await isMycomapCacheLocation(t.dir!) || await isMycomapCacheLocation(path.join(t.dir!, ...p.split("/")))) continue;
+      if (await isMycomapCacheLocation(t.dir!) || await isMycomapCacheLocation(path.join(t.dir!, ...p.split("/"))) || await isSecretLocation(t.dir!) || await isSecretLocation(path.join(t.dir!, ...p.split("/")))) continue;
       const exists = await fs.stat(t.dir!).then((s) => s.isDirectory(), () => false);
       if (!exists || !t.commit) continue;
-      const r = await git(t.dir!, ["diff", "--no-color", "-U0", "HEAD", "--", literal(p), ...MYCOMAP_GIT_EXCLUDES]);
+      const r = await git(t.dir!, ["diff", "--no-color", "-U0", "HEAD", "--", literal(p), ...MYCOMAP_GIT_EXCLUDES, ...SECRET_GIT_EXCLUDES]);
       if (r.code !== 0 || r.stdout === "") continue;
       const hunks = [...r.stdout.matchAll(/^@@ -(\d+(?:,\d+)?) \+(\d+(?:,\d+)?) @@/gm)].map((m) => ({ old: m[1]!, new: m[2]! }));
       const st = await fs.stat(path.join(t.dir!, ...p.split("/"))).catch(() => undefined);

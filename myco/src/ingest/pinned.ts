@@ -23,6 +23,7 @@
 import { execFileSync } from "node:child_process";
 import * as path from "node:path";
 import { MYCOMAP_CACHE_ERROR, isMycomapCacheLocationSync, isMycomapCachePath } from "../util/mycomap-cache.ts";
+import { SECRET_FILE_ERROR, isSecretLocationSync, isSecretPath } from "../util/secret-files.ts";
 import { isConfiguredProjectCache, projectCacheLocations } from "../util/project-cache.ts";
 
 export class PinnedIndexError extends Error {
@@ -118,6 +119,7 @@ export function parseLsTreeLong(raw: string): Omit<PinnedListing, "commit"> {
 /** List every path at the pinned commit. Never touches the working folder. */
 export function pinnedListing(root: string, rev: string): PinnedListing {
   if (isMycomapCacheLocationSync(root)) throw new PinnedIndexError(MYCOMAP_CACHE_ERROR);
+  if (isSecretLocationSync(root)) throw new PinnedIndexError(SECRET_FILE_ERROR);
   // ls-tree --full-tree paths are repo-top relative, so the index root must BE the
   // repo top; a subdirectory root would silently mis-map every path.
   let prefix: string;
@@ -138,7 +140,7 @@ export function pinnedListing(root: string, rev: string): PinnedListing {
   }
   const listing = parseLsTreeLong(raw);
   const projectCaches = projectCacheLocations();
-  const keep = (p: string): boolean => !isMycomapCachePath(p) && !isConfiguredProjectCache(path.join(root, p), projectCaches);
+  const keep = (p: string): boolean => !isMycomapCachePath(p) && !isSecretPath(p) && !isConfiguredProjectCache(path.join(root, p), projectCaches);
   return {
     commit,
     entries: listing.entries.filter((e) => keep(e.relPath)),

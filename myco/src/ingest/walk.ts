@@ -25,6 +25,7 @@ import { execFileSync } from "node:child_process";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import { MYCOMAP_CACHE_DIR, assertNotMycomapCacheLocation, isMycomapCachePath, isMycomapCacheSegment } from "../util/mycomap-cache.ts";
+import { assertNotSecretLocation, isSecretPath, isSecretSegment } from "../util/secret-files.ts";
 import { isConfiguredProjectCache, projectCacheLocations } from "../util/project-cache.ts";
 
 export interface FileMeta {
@@ -199,7 +200,7 @@ export function gitTrackedPaths(root: string): Set<string> | undefined {
     return undefined;
   }
   const tracked = new Set<string>();
-  for (const p of out.toString("utf8").split("\0")) if (p !== "" && !isMycomapCachePath(p)) tracked.add(p);
+  for (const p of out.toString("utf8").split("\0")) if (p !== "" && !isMycomapCachePath(p) && !isSecretPath(p)) tracked.add(p);
   return tracked;
 }
 
@@ -231,6 +232,7 @@ export async function walk(
   skippedSymlinks?: string[], // out: symlinks (and junctions) never followed - reported, never silent (MYCO-HARD-1)
 ): Promise<FileMeta[]> {
   await assertNotMycomapCacheLocation(root);
+  await assertNotSecretLocation(root);
   const projectCaches = projectCacheLocations();
   const rootStat = await fs.lstat(root);
   if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) {
@@ -266,7 +268,7 @@ export async function walk(
 
     for (const ent of entries) {
       const rel = relDir === "" ? ent.name : `${relDir}/${ent.name}`;
-      if (isMycomapCacheSegment(ent.name)) continue;
+      if (isMycomapCacheSegment(ent.name) || isSecretSegment(ent.name)) continue;
       if (isConfiguredProjectCache(path.join(absDir, ent.name), projectCaches)) continue;
       if (ent.isSymbolicLink()) {
         // Never followed (cycles, escapes out of the root), but no longer silent:

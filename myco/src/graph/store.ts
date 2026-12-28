@@ -13,6 +13,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import { assertNotMycomapCacheLocation, isMycomapCacheLocation, isMycomapCachePath } from "../util/mycomap-cache.ts";
+import { assertNotSecretLocation, isSecretLocation, isSecretPath } from "../util/secret-files.ts";
 import { isConfiguredProjectCache, projectCacheLocations } from "../util/project-cache.ts";
 
 import {
@@ -168,6 +169,7 @@ export async function saveGraph(
   cacheBudget: Readonly<CacheBudget> = DEFAULT_CACHE_BUDGET,
 ): Promise<SaveOutcome> {
   await assertNotMycomapCacheLocation(root);
+  await assertNotSecretLocation(root);
   const maxTotalBytes = cacheByteLimit(cacheBudget);
   await fs.mkdir(root, { recursive: true });
   const rootStat = await fs.lstat(root);
@@ -187,7 +189,7 @@ export async function saveGraph(
   const files: StoredFile[] = [];
   const projectCaches = projectCacheLocations();
   for (const rec of graph.files()) {
-    if (isMycomapCachePath(rec.path) || isConfiguredProjectCache(path.join(root, rec.path), projectCaches)) continue;
+    if (isMycomapCachePath(rec.path) || isSecretPath(rec.path) || isConfiguredProjectCache(path.join(root, rec.path), projectCaches)) continue;
     const counts = graph.forwardOf(rec.id);
     if (!counts) continue;
     const stored: StoredFile = {
@@ -345,7 +347,7 @@ export async function loadGraphOutcome(
   | { status: "ok"; graph: SearchGraph; meta: IndexMeta }
   | { status: "absent" | "rejected" }
 > {
-  if (await isMycomapCacheLocation(root)) return { status: "rejected" };
+  if (await isMycomapCacheLocation(root) || await isSecretLocation(root)) return { status: "rejected" };
   const read = await readStoredIndex(root, cacheByteLimit(cacheBudget));
   if (read.status !== "ok") return { status: read.status };
   const decoded = read.value;
@@ -354,9 +356,9 @@ export async function loadGraphOutcome(
 
   // Validate the complete stored index first, then hide legacy mycomap cache
   // entries in memory. Reading never rewrites the stored index.
-  const rootExcluded = await isMycomapCacheLocation(root);
+  const rootExcluded = await isMycomapCacheLocation(root) || await isSecretLocation(root);
   const projectCaches = projectCacheLocations();
-  const visibleFiles = data.files.filter((f) => !rootExcluded && !isMycomapCachePath(f.p) && !isConfiguredProjectCache(path.join(root, f.p), projectCaches));
+  const visibleFiles = data.files.filter((f) => !rootExcluded && !isMycomapCachePath(f.p) && !isSecretPath(f.p) && !isConfiguredProjectCache(path.join(root, f.p), projectCaches));
 
   let binaryBytes = 0;
   for (const file of visibleFiles) {
