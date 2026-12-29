@@ -146,6 +146,12 @@ node project-cache/bin/project-cache.mjs check
 node project-cache/bin/project-cache.mjs --help
 ```
 
+## Memory and GPU
+
+Myco and mycomap accept `--memory-budget <MiB>` (default 1024), `--block-size <MiB>` (default 1/32 of the budget) and `--gpu auto|on|off` (default `auto`). Large indexes stay within a soft memory budget instead of exhausting the heap, and work is processed in bounded blocks. In `auto` mode the GPU is preferred for GPU-capable searches whenever one passes its self-test, with automatic CPU fallback otherwise. Results are identical either way. `status` and `--verbose` report the backend and the reason.
+
+Settings can also come from `MYCO_MEMORY_BUDGET` and `MYCO_GPU` (or the `MYCOMAP_` equivalents) or from the per-user config file. No GPU dependency is required. See [myco/README.md](myco/README.md#memory-and-gpu) and [mycomap/README.md](mycomap/README.md#memory-and-gpu) for details. After editing `myco/src/gpu/gpu-runtime.js`, run `node scripts/sync-gpu-runtime.mjs`.
+
 ## Local storage
 
 | Location | Contents |

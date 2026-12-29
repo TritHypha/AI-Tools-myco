@@ -23,8 +23,10 @@ import {
 } from "./index-contract.ts";
 import type { StoredFile, StoredIndex } from "./index-contract.ts";
 import { SearchGraph } from "./model.ts";
-import type { TermCounts, UnknownMarker } from "./model.ts";
+import type { FileRecord, TermCounts, UnknownMarker } from "./model.ts";
 import { looksBinary } from "../util/binary.ts";
+import { DistinctCounter, residentEdgeLimit } from "./term-store.ts";
+import type { DiskTermStore, ShardRef, TermProbe } from "./term-store.ts";
 
 const FORMAT = 1;
 export const INDEX_DIR = ".myco";
@@ -162,43 +164,7 @@ export type SaveOutcome =
 
 // Write the graph to <root>/.myco/index.json (creating the dir if needed).
 //
-export async function saveGraph(
-  root: string,
-  graph: SearchGraph,
-  budget: Readonly<ShardBudget> = DEFAULT_SHARD_BUDGET,
-  cacheBudget: Readonly<CacheBudget> = DEFAULT_CACHE_BUDGET,
-): Promise<SaveOutcome> {
-  await assertNotMycomapCacheLocation(root);
-  await assertNotSecretLocation(root);
-  const maxTotalBytes = cacheByteLimit(cacheBudget);
-  await fs.mkdir(root, { recursive: true });
-  const rootStat = await fs.lstat(root);
-  if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) {
-    throw new Error("MYCO-CACHE-PATH: root must be a physical directory");
-  }
-  const dir = path.join(root, INDEX_DIR);
-  try {
-    const dirStat = await fs.lstat(dir);
-    if (!dirStat.isDirectory() || dirStat.isSymbolicLink()) {
-      throw new Error("MYCO-CACHE-PATH: index directory must be a physical directory");
-    }
-  } catch (error: unknown) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
-  }
-
-  const files: StoredFile[] = [];
-  const projectCaches = projectCacheLocations();
-  for (const rec of graph.files()) {
-    if (isMycomapCachePath(rec.path) || isSecretPath(rec.path) || isConfiguredProjectCache(path.join(root, rec.path), projectCaches)) continue;
-    const counts = graph.forwardOf(rec.id);
-    if (!counts) continue;
-    const stored: StoredFile = {
-      p: rec.path,
-      m: rec.mtimeMs,
-      s: rec.size,
-      t: [...counts].sort(([left], [right]) => compareCodeUnits(left, right)),
-    };
-    // Persist name-only reason so a reload does not re-open content search.
+function applyStoredMarkers(stored: StoredFile, rec: FileRecord): void {
     if (rec.contentSkip === "binary") {
       if (rec.unknown !== undefined) {
         throw new Error("MYCO-INDEX-UNKNOWN: marker iff over-size node");
@@ -237,6 +203,170 @@ export async function saveGraph(
     } else if (rec.omittedOverlongTerms) {
       stored.o = rec.omittedOverlongTerms;
     }
+}
+
+/** Streaming writer for disk-backed graphs: one shard in memory at a time. */
+async function saveDiskGraph(
+  root: string, dir: string, graph: SearchGraph, disk: DiskTermStore,
+  budget: Readonly<ShardBudget>, maxTotalBytes: number,
+): Promise<SaveOutcome> {
+  const projectCaches = projectCacheLocations();
+  const recs = [...graph.files()]
+    .filter((rec) => !isMycomapCachePath(rec.path) && !isSecretPath(rec.path) && !isConfiguredProjectCache(path.join(root, rec.path), projectCaches))
+    .sort((left, right) => compareCodeUnits(left.path, right.path));
+  if (recs.length > MAX_STORED_INDEX_FILES) return { written: false, reason: "resource-limit" };
+  const createdAt = Date.now();
+  await fs.mkdir(dir, { recursive: true });
+  const physicalRoot = await fs.realpath(root);
+  const physicalDir = await fs.realpath(dir);
+  const physicalRel = path.relative(physicalRoot, physicalDir);
+  if (physicalRel !== INDEX_DIR || path.isAbsolute(physicalRel)) {
+    throw new Error("MYCO-CACHE-PATH: index directory resolves outside the root");
+  }
+  const existing = await fs.readdir(dir).catch(() => [] as string[]);
+  const staged: string[] = [];
+  const entries: ManifestEntry[] = [];
+  const where = new Map<number, [number, number]>();
+  let held: ShardPiece[] | null = null; // first shard, kept until we know the layout
+  let shardBytes = 0;
+  let termEdges = 0;
+  let failure: SaveOutcome | null = null;
+
+  let current: ShardPiece[] = [];
+  let entriesIn = 0;
+  let chars = 0;
+  let index = 0;
+  const emit = async (pieces: ShardPiece[]): Promise<void> => {
+    const i = entries.length;
+    if (i >= MAX_STORED_INDEX_FILES) { failure = { written: false, reason: "resource-limit" }; return; }
+    const text = JSON.stringify({ format: SHARD_FORMAT, kind: "myco-shard", index: i, files: pieces });
+    const bytes = Buffer.byteLength(text, "utf8");
+    shardBytes += bytes;
+    if (bytes > MAX_STORED_INDEX_BYTES || shardBytes > maxTotalBytes) { failure = { written: false, reason: "resource-limit" }; return; }
+    const name = shardName(i);
+    const tmp = path.join(dir, `.${name}.${process.pid}.${randomBytes(8).toString("hex")}.tmp`);
+    staged.push(tmp);
+    await fs.writeFile(tmp, text, { encoding: "utf8", flag: "wx" });
+    const terms = pieces.reduce((sum, piece) => sum + piece.t.length, 0);
+    termEdges += terms;
+    entries.push({ name, sha256: createHash("sha256").update(text, "utf8").digest("hex"), bytes, pieces: pieces.length, terms });
+  };
+  const flush = async (): Promise<void> => {
+    if (current.length === 0) return;
+    const pieces = current;
+    current = []; entriesIn = 0; chars = 0; index++;
+    if (index === 1) { held = pieces; return; }
+    if (held) { const h = held; held = null; await emit(h); }
+    if (!failure) await emit(pieces);
+  };
+
+  try {
+    for (const rec of recs) {
+      const stored: StoredFile = {
+        p: rec.path, m: rec.mtimeMs, s: rec.size,
+        t: disk.get(rec.id).slice().sort(([left], [right]) => compareCodeUnits(left, right)),
+      };
+      applyStoredMarkers(stored, rec);
+      const one = validateStoredIndex({ format: FORMAT, createdAt, files: [stored] }, DEFAULT_INDEX_LIMITS);
+      if (one === null) return { written: false, reason: "invalid-payload" };
+      const file = one.files[0]!;
+      // Mirrors planShards exactly.
+      let piece: ShardPiece = { ...file, t: [] };
+      let first = true;
+      if (entriesIn + 1 > budget.maxEntries || chars + file.p.length + 64 > budget.maxChars) await flush();
+      entriesIn += 1; chars += file.p.length + 64;
+      const span: [number, number] = [index, index];
+      where.set(rec.id, span);
+      for (const term of file.t) {
+        const cost = term[0].length + 16;
+        if (entriesIn + 1 > budget.maxEntries || chars + cost > budget.maxChars) {
+          if (piece.t.length > 0 || first) current.push(piece);
+          await flush();
+          if (failure) return failure;
+          first = false;
+          piece = { p: file.p, m: file.m, s: file.s, t: [], c: 1 };
+          entriesIn += 1; chars += file.p.length + 64;
+          span[1] = index;
+        }
+        piece.t.push(term);
+        entriesIn += 1;
+        chars += cost;
+      }
+      current.push(piece);
+      if (failure) return failure;
+    }
+    await flush();
+    if (failure) return failure;
+    if (index <= 1) {
+      const files = ((held ?? []) as ShardPiece[]);
+      const text = JSON.stringify({ format: FORMAT, createdAt, files });
+      const bytes = Buffer.byteLength(text, "utf8");
+      if (bytes > Math.min(MAX_STORED_INDEX_BYTES, maxTotalBytes)) return { written: false, reason: "resource-limit" };
+      await atomicWrite(dir, INDEX_FILE, text);
+      await fs.unlink(path.join(dir, MANIFEST_FILE)).catch(() => undefined);
+      for (const name of existing) if (SHARD_NAME.test(name)) await fs.unlink(path.join(dir, name)).catch(() => undefined);
+      disk.rebind([{ file: indexPath(root), sha256: createHash("sha256").update(text, "utf8").digest("hex"), bytes }], where);
+      return { written: true };
+    }
+    const manifest: Manifest = { format: 2, kind: "myco-manifest", createdAt, fileCount: recs.length, termEdges, shards: entries };
+    const manifestText = JSON.stringify(manifest);
+    const mBytes = Buffer.byteLength(manifestText, "utf8");
+    if (mBytes > MAX_STORED_INDEX_BYTES || mBytes + shardBytes > maxTotalBytes) return { written: false, reason: "resource-limit" };
+    for (let i = 0; i < staged.length; i++) await fs.rename(staged[i]!, path.join(dir, entries[i]!.name));
+    staged.length = 0;
+    await atomicWrite(dir, MANIFEST_FILE, manifestText);
+    await fs.unlink(path.join(dir, INDEX_FILE)).catch(() => undefined);
+    const keep = new Set(entries.map((entry) => entry.name));
+    for (const name of existing) if (SHARD_NAME.test(name) && !keep.has(name)) await fs.unlink(path.join(dir, name)).catch(() => undefined);
+    disk.rebind(entries.map((e) => ({ file: path.join(dir, e.name), sha256: e.sha256, bytes: e.bytes })), where);
+    return { written: true };
+  } finally {
+    disk.release();
+    for (const tmp of staged) await fs.unlink(tmp).catch(() => undefined);
+  }
+}
+
+export async function saveGraph(
+  root: string,
+  graph: SearchGraph,
+  budget: Readonly<ShardBudget> = DEFAULT_SHARD_BUDGET,
+  cacheBudget: Readonly<CacheBudget> = DEFAULT_CACHE_BUDGET,
+): Promise<SaveOutcome> {
+  await assertNotMycomapCacheLocation(root);
+  await assertNotSecretLocation(root);
+  const maxTotalBytes = cacheByteLimit(cacheBudget);
+  await fs.mkdir(root, { recursive: true });
+  const rootStat = await fs.lstat(root);
+  if (!rootStat.isDirectory() || rootStat.isSymbolicLink()) {
+    throw new Error("MYCO-CACHE-PATH: root must be a physical directory");
+  }
+  const dir = path.join(root, INDEX_DIR);
+  try {
+    const dirStat = await fs.lstat(dir);
+    if (!dirStat.isDirectory() || dirStat.isSymbolicLink()) {
+      throw new Error("MYCO-CACHE-PATH: index directory must be a physical directory");
+    }
+  } catch (error: unknown) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+
+  const disk = graph.diskStore();
+  if (disk) return saveDiskGraph(root, dir, graph, disk, budget, maxTotalBytes);
+
+  const files: StoredFile[] = [];
+  const projectCaches = projectCacheLocations();
+  for (const rec of graph.files()) {
+    if (isMycomapCachePath(rec.path) || isSecretPath(rec.path) || isConfiguredProjectCache(path.join(root, rec.path), projectCaches)) continue;
+    const counts = graph.forwardOf(rec.id);
+    if (!counts) continue;
+    const stored: StoredFile = {
+      p: rec.path,
+      m: rec.mtimeMs,
+      s: rec.size,
+      t: [...counts].sort(([left], [right]) => compareCodeUnits(left, right)),
+    };
+    // Persist name-only reason so a reload does not re-open content search.
+    applyStoredMarkers(stored, rec);
     files.push(stored);
   }
   files.sort((left, right) => compareCodeUnits(left.p, right.p));
@@ -340,14 +470,63 @@ export function legacyMycomapCount(graph: SearchGraph): number {
 }
 
 // Load the graph and SAY WHY when there is none.
+export interface MemoryOptions {
+  /** Soft memory budget in bytes. Indexes whose edges exceed it stay on disk. */
+  budgetBytes: number;
+  /** Override the number of edges kept resident (mainly for tests). */
+  maxResidentEdges?: number;
+  /** Query postings to gather while the index is being validated. */
+  probe?: TermProbe | null;
+  /** Bytes of input handled per block. */
+  blockBytes?: number;
+  /** Files handled per block. */
+  blockFiles?: number;
+  /** Compute meta.termCount for disk-backed graphs (default true). */
+  countTerms?: boolean;
+}
+
+export function vocabularyCap(budgetBytes: number): number {
+  return Math.floor((budgetBytes * 0.25) / 100);
+}
+
+export function prepareGraph(graph: SearchGraph, memory: MemoryOptions): SearchGraph {
+  if (memory.blockBytes) graph.spoolBytes = Math.max(64 * 1024, Math.min(memory.blockBytes, 16 * 1024 * 1024));
+  graph.enableSpill(memory.maxResidentEdges ?? residentEdgeLimit(memory.budgetBytes), memory.probe ?? null, vocabularyCap(memory.budgetBytes));
+  return graph;
+}
+
+export function blockOf(memory?: MemoryOptions): { bytes: number; files: number } {
+  const bytes = memory?.blockBytes ?? Math.max(1, Math.min(64, Math.floor((memory?.budgetBytes ?? 2 ** 30) / 2 ** 20 / 32))) * 2 ** 20;
+  return { bytes, files: memory?.blockFiles ?? Math.min(8192, Math.max(64, Math.floor(bytes / 16384))) };
+}
+
+/** Shard limits for a block-wise save. Never larger than the default layout. */
+export function blockShardBudget(memory?: MemoryOptions): Readonly<ShardBudget> {
+  if (!memory?.blockBytes) return DEFAULT_SHARD_BUDGET;
+  return {
+    maxEntries: Math.min(DEFAULT_SHARD_BUDGET.maxEntries, Math.max(10_000, Math.floor(memory.blockBytes / 32))),
+    maxChars: Math.min(DEFAULT_SHARD_BUDGET.maxChars, memory.blockBytes),
+  };
+}
+
+type LoadOutcome =
+  | { status: "ok"; graph: SearchGraph; meta: IndexMeta }
+  | { status: "absent" | "rejected" };
+
 export async function loadGraphOutcome(
   root: string,
   cacheBudget: Readonly<CacheBudget> = DEFAULT_CACHE_BUDGET,
-): Promise<
-  | { status: "ok"; graph: SearchGraph; meta: IndexMeta }
-  | { status: "absent" | "rejected" }
-> {
+  memory?: MemoryOptions,
+): Promise<LoadOutcome> {
   if (await isMycomapCacheLocation(root) || await isSecretLocation(root)) return { status: "rejected" };
+  if (memory) {
+    const limit = memory.maxResidentEdges ?? residentEdgeLimit(memory.budgetBytes);
+    const streamed = await loadDiskGraph(root, cacheByteLimit(cacheBudget), limit, memory);
+    if (streamed) return streamed;
+    const loaded = await loadGraphOutcome(root, cacheBudget);
+    if (loaded.status === "ok") prepareGraph(loaded.graph, memory);
+    return loaded;
+  }
   const read = await readStoredIndex(root, cacheByteLimit(cacheBudget));
   if (read.status !== "ok") return { status: read.status };
   const decoded = read.value;
@@ -410,6 +589,156 @@ export async function loadGraphOutcome(
       filesWithOmittedOverlongTerms: visibleFiles.filter((file) => (file.o ?? 0) > 0).length,
     },
   };
+}
+
+/** Validate and load a large sharded index one shard at a time. null = use the resident loader. */
+async function loadDiskGraph(root: string, maxTotalBytes: number, limit: number, memory: MemoryOptions): Promise<LoadOutcome | null> {
+  const budget = { usedBytes: 0, maxTotalBytes };
+  const manifestRead = await readIndexFile(root, MANIFEST_FILE, budget);
+  if (manifestRead.status === "absent") return null;
+  if (manifestRead.status !== "ok") return manifestRead;
+  let manifest: unknown;
+  try { manifest = JSON.parse(manifestRead.bytes.toString("utf8")); } catch { return { status: "rejected" }; }
+  if (
+    !isPlainRecord(manifest)
+    || manifest.format !== 2
+    || manifest.kind !== "myco-manifest"
+    || typeof manifest.createdAt !== "number"
+    || typeof manifest.fileCount !== "number"
+    || !Number.isSafeInteger(manifest.fileCount)
+    || !Number.isSafeInteger(manifest.termEdges)
+    || !Array.isArray(manifest.shards)
+    || manifest.shards.length === 0
+    || manifest.fileCount > MAX_STORED_INDEX_FILES
+    || manifest.shards.length > MAX_STORED_INDEX_FILES
+  ) return { status: "rejected" };
+  if ((manifest.termEdges as number) <= limit) return null;
+  const createdAt = manifest.createdAt;
+  if (validateStoredIndex({ format: 1, createdAt, files: [] }) === null) return { status: "rejected" };
+
+  const refs: ShardRef[] = [];
+  const graph = prepareGraph(new SearchGraph(), memory);
+  graph.useDisk(refs);
+  const counter = memory.countTerms === false ? null : new DistinctCounter(vocabularyCap(memory.budgetBytes));
+  const projectCaches = projectCacheLocations();
+  const seen = new Set<string>();
+  let termEdges = 0, binaryBytes = 0, hidden = 0, omitted = 0, omittedFiles = 0;
+
+  // Same checks as the resident loader, run in small parallel groups.
+  let binaries: StoredFile[] = [];
+  const checkBinaries = async (): Promise<boolean> => {
+    const group = binaries;
+    binaries = [];
+    for (const check of await Promise.all(group.map((f) => verifyBinaryMarker(root, f)))) {
+      if (!check.valid || binaryBytes + check.bytesRead > MAX_BINARY_REVALIDATION_BYTES) return false;
+      binaryBytes += check.bytesRead;
+    }
+    return true;
+  };
+  const accept = async (raw: Record<string, unknown>, shard: number, last: number): Promise<boolean> => {
+    const one = validateStoredIndex({ format: 1, createdAt, files: [raw] });
+    if (one === null) return false;
+    const f = one.files[0]!;
+    if (seen.has(f.p)) return false;
+    seen.add(f.p);
+    if (isMycomapCachePath(f.p) || isSecretPath(f.p) || isConfiguredProjectCache(path.join(root, f.p), projectCaches)) { hidden++; return true; }
+    if (f.k === "b") {
+      binaries.push(f);
+      if (binaries.length >= Math.min(32, blockOf(memory).files) && !(await checkBinaries())) return false;
+    }
+      let skip: "binary" | "large" | undefined;
+      let unknown: UnknownMarker | undefined;
+      if (f.k === "b") {
+        skip = "binary";
+      } else if (f.k === "l") {
+        skip = "large";
+        // legacy k:"l" without u loads as UNKNOWN with thresholdBytes "NOT_RECORDED"
+        unknown = {
+          type: "UNKNOWN",
+          state: "INDEXED_UNKNOWN",
+          reason: "OVERSIZE",
+          thresholdBytes: f.u?.th ?? "NOT_RECORDED",
+          ...(f.u?.h ? { sha256: f.u.h } : {}),
+        };
+      } else if (f.k !== undefined) {
+        throw new Error("MYCO-INDEX-UNKNOWN: unlisted k");
+      }
+    try { graph.setStoredFile(f.p, f.m, f.s, f.t, shard, last, skip, f.o ?? 0, unknown); } catch { return false; }
+    if (f.o) { omitted += f.o; omittedFiles++; }
+    if (counter) for (const e of f.t) counter.add(e[0]);
+    return true;
+  };
+
+  try {
+    let prev: Record<string, unknown> | undefined;
+    let prevShard = 0, prevLast = 0;
+    for (let i = 0; i < manifest.shards.length; i += 1) {
+      const entry = manifest.shards[i] as unknown;
+      if (
+        !isPlainRecord(entry)
+        || entry.name !== shardName(i)
+        || typeof entry.sha256 !== "string"
+        || !/^[0-9a-f]{64}$/.test(entry.sha256)
+        || !Number.isSafeInteger(entry.bytes)
+        || !Number.isSafeInteger(entry.pieces)
+        || !Number.isSafeInteger(entry.terms)
+      ) return { status: "rejected" };
+      const shardRead = await readIndexFile(root, entry.name, budget);
+      // A MISSING shard is never "absent": the manifest says it exists.
+      if (shardRead.status !== "ok") return { status: "rejected" };
+      const bytes = shardRead.bytes;
+      if (
+        bytes.length !== entry.bytes
+        || createHash("sha256").update(bytes).digest("hex") !== entry.sha256
+      ) return { status: "rejected" };
+      let shard: unknown;
+      try { shard = JSON.parse(bytes.toString("utf8")); } catch { return { status: "rejected" }; }
+      if (
+        !isPlainRecord(shard)
+        || shard.format !== SHARD_FORMAT
+        || shard.kind !== "myco-shard"
+        || shard.index !== i
+        || !Array.isArray(shard.files)
+        || shard.files.length !== entry.pieces
+      ) return { status: "rejected" };
+      refs.push({ file: path.join(root, INDEX_DIR, entry.name), sha256: entry.sha256, bytes: bytes.length });
+      let shardTerms = 0;
+      for (const piece of shard.files as unknown[]) {
+        if (!isPlainRecord(piece) || !Array.isArray(piece.t)) return { status: "rejected" };
+        shardTerms += piece.t.length;
+        if (piece.c !== undefined) {
+          if (
+            piece.c !== 1
+            || Object.keys(piece).sort().join(",") !== "c,m,p,s,t"
+            || prev === undefined
+            || prev.p !== piece.p || prev.m !== piece.m || prev.s !== piece.s
+            || prev.k !== undefined
+          ) return { status: "rejected" };
+          for (const term of piece.t as unknown[]) (prev!.t as unknown[]).push(term);
+          prevLast = i;
+        } else {
+          if (prev && !(await accept(prev, prevShard, prevLast))) return { status: "rejected" };
+          if (seen.size >= MAX_STORED_INDEX_FILES) return { status: "rejected" };
+          prev = { ...piece, t: [...(piece.t as unknown[])] };
+          prevShard = prevLast = i;
+        }
+      }
+      if (shardTerms !== entry.terms) return { status: "rejected" };
+      termEdges += shardTerms;
+      // One shard per block: finish its checks before the next is read.
+      if (!(await checkBinaries())) return { status: "rejected" };
+      shard = null;
+    }
+    if (prev && !(await accept(prev, prevShard, prevLast))) return { status: "rejected" };
+    if (seen.size !== manifest.fileCount || termEdges !== manifest.termEdges) return { status: "rejected" };
+    if (!(await checkBinaries())) return { status: "rejected" };
+    if (hidden > 0) hiddenMycomap.set(graph, hidden);
+    const termCount = counter ? counter.total() : 0;
+    if (counter) graph.setVocabularySize(termCount);
+    return { status: "ok", graph, meta: { createdAt, fileCount: graph.fileCount(), termCount, omittedOverlongTerms: omitted, filesWithOmittedOverlongTerms: omittedFiles } };
+  } finally {
+    counter?.dispose();
+  }
 }
 
 async function verifyBinaryMarker(

@@ -124,6 +124,10 @@ COMMON OPTIONS
   --root <dir>        Project root directory (default: cwd)
   --branch <name>     Search a specific branch, or restrict indexing to it
   --worktree <substr> Search a specific other worktree, or restrict indexing to it
+  --memory-budget <MiB> Soft memory budget (default 1024, min 64; env MYCOMAP_MEMORY_BUDGET)
+  --block-size <MiB>  Work per block (default 1/32 of the budget; env MYCOMAP_BLOCK_SIZE)
+  --gpu <auto|on|off> auto (default): use a GPU that passes its self-test, else CPU;
+                      on: require a GPU; off: CPU only (env MYCOMAP_GPU)
   --json              Output structured JSON
   -h, --help          Show this help
 ```
@@ -223,6 +227,36 @@ node bin/mycomap.mjs search cert /path/to/project --worktrees
 ```
 
 With `--all`, disabled planes are omitted and a warning is printed. Run `node bin/mycomap.mjs --help` for all options.
+
+## Memory and GPU
+
+### Memory
+
+Work is done in fixed-size blocks. A block holds at most `--block-size` MiB and at most 64 files per MiB (up to 8192 files). Each block is loaded, processed and released before the next starts. Every GPU dispatch is limited to the block size, 64 MiB and one eighth of VRAM. One file larger than a block is handled on its own.
+
+Search loads one target at a time, filters its files block by block and keeps only candidates.
+
+`status` reads only the manifest, `stale` loads only the working tree, `compare` loads only the two chosen targets, and `graph` keeps a slim summary of other targets. Branch contents are read from Git in bounded batches. When indexed targets exceed the budget, indexing keeps slim summaries of secondary targets. A single target is still parsed whole, so the budget is a soft target. `MYCO_GPU` and `MYCO_MEMORY_BUDGET` apply when the `MYCOMAP_` variables are unset.
+
+| Option | Environment | User config key | Default |
+|---|---|---|---|
+| `--memory-budget <MiB>` | `MYCOMAP_MEMORY_BUDGET` | `memoryBudgetMb` | 1024 (or half the Node heap limit, if smaller); minimum 64 |
+| `--block-size <MiB>` | `MYCOMAP_BLOCK_SIZE` | `blockSizeMb` | 1/32 of the memory budget, between 1 and 64 (32 at the default budget) |
+| `--gpu auto\|on\|off` | `MYCOMAP_GPU` | `gpu` | `auto` |
+
+Precedence is flag, then environment, then the per-user config file, then the default. The config file is `<APPDATA>/myco/config.json` on Windows and `$XDG_CONFIG_HOME/myco/config.json` (normally `~/.config/myco/config.json`) elsewhere. `MYCO_CONFIG` points to another file. These settings are never read from the searched project. Example: `{"gpu": "auto", "memoryBudgetMb": 512}`.
+
+### GPU behaviour
+
+- `auto` (default) prefers the GPU for every GPU-capable operation whenever a usable GPU passes the startup self-test. There is no speed comparison: the GPU is used even where the CPU might be faster, which leaves the CPU free for other work. It falls back to the CPU when there is no GPU, VRAM is insufficient, the self-test fails, or a spot check of a batch disagrees with the CPU. The only size rule is that jobs under 64 KiB skip GPU startup, because startup would dominate such a trivial job.
+- `on` requires the GPU, ignores the 64 KiB rule, and exits with an error if the GPU is unavailable or fails.
+- `off` always uses the CPU and never touches the GPU.
+
+The GPU only prefilters: it decides which records might contain the search terms. Exact matching always runs on the CPU, so results are identical on both backends. `mycomap status` and `--verbose` show the backend used and the reason. `--verbose` writes this to stderr, so JSON output is unchanged.
+
+No GPU dependency is required and nothing is built at install time. On Windows the installed OpenCL driver is used through a small helper compiled on demand by the .NET Framework compiler that ships with Windows. Each GPU session compiles a fresh helper from the embedded source in a private folder under `<LOCALAPPDATA>/myco/gpu-bridge`, records its SHA-256, verifies that hash immediately before launching it, and deletes it afterwards. Helpers from earlier runs are never reused. The helper talks only to the OpenCL driver and its parent process. On other systems, install the optional `webgpu` package to enable the GPU. `MYCO_GPU_BACKEND=none` disables GPU detection and `MYCO_GPU_BACKEND=webgpu` selects WebGPU.
+
+GPU-capable work is the candidate prefilter of `mycomap search`. Indexing and the other commands run on the CPU. `status --json` keeps its existing shape; add `--verbose` to see the backend.
 
 ## Tests
 

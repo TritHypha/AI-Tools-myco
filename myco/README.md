@@ -48,8 +48,8 @@ Replace `<PROJECT>` with the directory to search. Quote paths with spaces.
 ### Reading the output
 
 ```text
-README.md:3:5: The memory module verifies records. See [memory](src/memory.mjs).
-src/memory.mjs:1:13: // Verify a memory record before returning it.
+README.md:3:5: The memory module verifies records. See [cli](src/cli.ts).
+src/cli.ts:1:13: // Verify a memory record before returning it.
 4 hits · 2 files · (2 searched)
 ```
 
@@ -183,6 +183,15 @@ INDEXING
       --no-secret-guard  store secret-looking terms in the index (default: withheld from
                       .myco, reported by path; search still finds them by re-reading)
 
+MEMORY AND GPU
+      --memory-budget MiB  soft memory budget (default 1024, min 64; env MYCO_MEMORY_BUDGET).
+                      Indexes too large for it keep their term links on disk.
+      --block-size MiB  work per block (default 1/32 of the budget, 1-64; env MYCO_BLOCK_SIZE)
+      --gpu auto|on|off    auto (default): use the GPU for GPU-capable searches when one
+                      passes its self-test, else CPU. on: require a GPU. off: CPU only.
+                      Env MYCO_GPU. Results are identical on either backend.
+      --verbose       print the backend used, why, and the memory mode to stderr
+
 Exit codes: 0 = matches, 1 = no matches, 2 = error.
 ```
 
@@ -250,6 +259,38 @@ excluded by whole-word matching — try -s
 Zero hits there is *correct* — a whole-word pattern has to end at a boundary — but
 you should never have to guess whether zero means "absent" or "filtered". Same
 rule as the over-size skip note: **a coverage cap is never a silent one.**
+
+## Memory and GPU
+
+### Memory
+
+Work is done in fixed-size blocks. A block holds at most `--block-size` MiB and at most 64 files per MiB (up to 8192 files). Each block is loaded, processed and released before the next starts. Every GPU dispatch is limited to the block size, 64 MiB and one eighth of VRAM. One file larger than a block is handled on its own.
+
+Indexing flushes each block's new links to disk. Loading and saving handle one index shard per block, and shards written by a disk-backed save are sized to the block. Search processes one block of files at a time and keeps only capped results. Small indexes that fit the budget stay in memory for speed. File records (path, size, time) remain in memory, so memory still grows slowly with the number of files.
+
+When an index's file-term links would use more than about half the budget, only file records stay in memory. Links are read from the index shards on disk, one shard at a time, and each shard's hash is checked again when it is re-read. New links spill to a private temporary folder that is removed on exit. Large indexes are loaded and saved one shard at a time, and an unchanged large index is not rewritten. The on-disk format is unchanged. The budget is a soft target, not a hard cap.
+
+Files over 8 MiB are checked for binary content first and then read in chunks. Only the matches needed for `--limit` are kept, while full counts still drive ranking. Branch results from `git grep` are streamed to disk, and regex search sends lines to its worker in batches.
+
+| Option | Environment | User config key | Default |
+|---|---|---|---|
+| `--memory-budget <MiB>` | `MYCO_MEMORY_BUDGET` | `memoryBudgetMb` | 1024 (or half the Node heap limit, if smaller); minimum 64 |
+| `--block-size <MiB>` | `MYCO_BLOCK_SIZE` | `blockSizeMb` | 1/32 of the memory budget, between 1 and 64 (32 at the default budget) |
+| `--gpu auto\|on\|off` | `MYCO_GPU` | `gpu` | `auto` |
+
+Precedence is flag, then environment, then the per-user config file, then the default. The config file is `<APPDATA>/myco/config.json` on Windows and `$XDG_CONFIG_HOME/myco/config.json` (normally `~/.config/myco/config.json`) elsewhere. `MYCO_CONFIG` points to another file. These settings are never read from the searched project. Example: `{"gpu": "auto", "memoryBudgetMb": 512}`.
+
+### GPU behaviour
+
+- `auto` (default) prefers the GPU for every GPU-capable operation whenever a usable GPU passes the startup self-test. There is no speed comparison: the GPU is used even where the CPU might be faster, which leaves the CPU free for other work. It falls back to the CPU when there is no GPU, VRAM is insufficient, the self-test fails, or a spot check of a batch disagrees with the CPU. The only size rule is that jobs under 64 KiB skip GPU startup, because startup would dominate such a trivial job.
+- `on` requires the GPU, ignores the 64 KiB rule, and exits with an error if the GPU is unavailable or fails.
+- `off` always uses the CPU and never touches the GPU.
+
+The GPU only prefilters: it decides which records might contain the search terms. Exact matching always runs on the CPU, so results are identical on both backends. `myco status` and `--verbose` show the backend used and the reason. `--verbose` writes this to stderr, so JSON output is unchanged.
+
+No GPU dependency is required and nothing is built at install time. On Windows the installed OpenCL driver is used through a small helper compiled on demand by the .NET Framework compiler that ships with Windows. Each GPU session compiles a fresh helper from the embedded source in a private folder under `<LOCALAPPDATA>/myco/gpu-bridge`, records its SHA-256, verifies that hash immediately before launching it, and deletes it afterwards. Helpers from earlier runs are never reused. The helper talks only to the OpenCL driver and its parent process. On other systems, install the optional `webgpu` package to enable the GPU. `MYCO_GPU_BACKEND=none` disables GPU detection and `MYCO_GPU_BACKEND=webgpu` selects WebGPU.
+
+GPU-capable work is content search over a directory for literal queries and for regexes made only of literal alternatives. File-name search, single-file search, indexing, other regexes and case-insensitive non-ASCII queries run on the CPU.
 
 ## Search time budget
 

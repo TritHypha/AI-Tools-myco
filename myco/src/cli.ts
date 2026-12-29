@@ -22,10 +22,13 @@ import { assertNotSecretLocation } from "./util/secret-files.ts";
 
 import { buildIndex, DEFAULT_INDEX_OPTIONS, UNLIMITED_FILE_SIZE } from "./ingest/indexer.ts";
 import type { IndexOptions } from "./ingest/indexer.ts";
-import { loadGraph, loadGraphOutcome, storedIndexBytes, storedIndexLayout } from "./graph/store.ts";
-import type { SaveOutcome } from "./graph/store.ts";
+import { loadGraphOutcome, storedIndexBytes, storedIndexLayout } from "./graph/store.ts";
+import type { MemoryOptions, SaveOutcome } from "./graph/store.ts";
+import type { SearchGraph } from "./graph/model.ts";
+import { GpuSession, resolveRuntime } from "./gpu/runtime.ts";
+import type { GpuSessionLike, RuntimeSettings } from "./gpu/runtime.ts";
 import { buildPathFilter } from "./query/path-filter.ts";
-import { search, searchFile, isError, detectRegexIntent } from "./query/search.ts";
+import { search, searchFile, isError, detectRegexIntent, probeFor } from "./query/search.ts";
 import type { MatchMode, SearchOptions, SearchOutcome } from "./query/search.ts";
 import { render, summaryLine } from "./output.ts";
 import { VERSION } from "./index.ts";
@@ -38,6 +41,18 @@ import { verifyFileManifest, writeFileManifest } from "./review/file-manifest.ts
 import type { ManifestVerdict } from "./review/file-manifest.ts";
 import { loadRules, renderReviewText, reviewRepo } from "./review/check.ts";
 import { runAll } from "./review/run-all.ts";
+
+let runtime: RuntimeSettings | null = null;
+let gpu: GpuSessionLike | null = null;
+let verbose = false;
+
+function memoryMode(graph: SearchGraph): string {
+  return `memory: budget ${runtime!.memoryBudgetMb} MiB, block ${runtime!.blockSizeMb} MiB/${runtime!.blockFiles} files, index ${graph.diskStore() ? "disk-backed (term links read from disk)" : "in memory"}`;
+}
+
+function note(line: string): void {
+  if (verbose) process.stderr.write(`myco: ${terminalData(line)}\n`);
+}
 
 const HELP = `myco ${VERSION} — grep, but it grows a graph.
 
@@ -121,6 +136,15 @@ INDEXING
       --no-secret-guard  store secret-looking terms in the index (default: withheld from
                       .myco, reported by path; search still finds them by re-reading)
 
+MEMORY AND GPU
+      --memory-budget MiB  soft memory budget (default 1024, min 64; env MYCO_MEMORY_BUDGET).
+                      Indexes too large for it keep their term links on disk.
+      --block-size MiB  work per block (default 1/32 of the budget, 1-64; env MYCO_BLOCK_SIZE)
+      --gpu auto|on|off    auto (default): use the GPU for GPU-capable searches when one
+                      passes its self-test, else CPU. on: require a GPU. off: CPU only.
+                      Env MYCO_GPU. Results are identical on either backend.
+      --verbose       print the backend used, why, and the memory mode to stderr
+
 Exit codes: 0 = matches, 1 = no matches, 2 = error.`;
 
 export const DEFAULT_SEARCH_LIMIT = 1000;
@@ -158,6 +182,7 @@ function toOptions(values: Record<string, unknown>): {
       hashOversize: Boolean(values["hash-oversize"]),
       includeTrackedIgnored: !values["no-tracked-ignored"],
       withholdSecrets: !values["no-secret-guard"],
+      ...(runtime ? { memory: { budgetBytes: runtime.memoryBudgetBytes, blockBytes: runtime.blockBytes, blockFiles: runtime.blockFiles, countTerms: false } } : {}),
     },
   };
 }
@@ -273,6 +298,8 @@ async function cmdIndex(root: string, index: IndexOptions, filter?: TargetFilter
       `in ${ms.toFixed(0)}ms\n`,
   );
   noteSaveOutcome(saved);
+  note(memoryMode(indexedGraph));
+  indexedGraph.dispose();
   if (stats.omittedOverlongTerms > 0) {
     process.stdout.write(
       `  ${stats.omittedOverlongTerms} overlong term(s) omitted from the term graph `
@@ -411,7 +438,7 @@ function noteSaveOutcome(saved: SaveOutcome): void {
 async function cmdStatus(root: string): Promise<number> {
   await assertNotMycomapCacheLocation(root);
   await assertNotSecretLocation(root);
-  const outcome = await loadGraphOutcome(root);
+  const outcome = await loadGraphOutcome(root, undefined, { budgetBytes: runtime!.memoryBudgetBytes });
   if (outcome.status !== "ok") {
     // "rejected" and "absent" are different problems with different remedies —
     // one needs a rebuild, the other needs the stale artifact removed. Reporting
@@ -442,6 +469,7 @@ async function cmdStatus(root: string): Promise<number> {
       `index:  ${(bytes / 1024).toFixed(1)} KiB\n` +
       `built:  ${when}\n`,
   );
+  process.stdout.write(memoryMode(loaded.graph) + "\n" + terminalData(await gpu!.statusLine()) + "\n");
   return 0;
 }
 
@@ -456,6 +484,12 @@ async function cmdSearch(
   }
   const { search: sOpts, index: iOpts } = toOptions(values);
   sOpts.maxFileSize = iOpts.maxFileSize;
+  sOpts.gpu = gpu!;
+  sOpts.memoryBudgetBytes = runtime!.memoryBudgetBytes;
+  sOpts.blockBytes = runtime!.blockBytes;
+  sOpts.blockFiles = runtime!.blockFiles;
+  const memory: MemoryOptions = { budgetBytes: runtime!.memoryBudgetBytes, blockBytes: runtime!.blockBytes, blockFiles: runtime!.blockFiles, countTerms: false, probe: probeFor(pattern, sOpts) };
+  iOpts.memory = memory;
 
   // --in is a coverage cap. If it cannot be honoured exactly as written, STOP —
   // never fall back to searching everything. A filter that silently widens is the
@@ -517,8 +551,8 @@ async function cmdSearch(
     // Refresh (incremental) unless told not to, so results are never stale.
     let graph;
     if (values["no-refresh"]) {
-      const loaded = await loadGraph(root);
-      if (!loaded) {
+      const loaded = await loadGraphOutcome(root, undefined, memory);
+      if (loaded.status !== "ok") {
         process.stderr.write("myco: no index yet — run `myco index` or drop --no-refresh\n");
         return 2;
       }
@@ -529,16 +563,17 @@ async function cmdSearch(
       // Say WHICH of the two reasons applies. Reporting a refused index as a
       // "first run" is how a rejected cache stayed invisible: the message
       // was reassuring, identical every time, and pointed at nothing to fix.
-      const prior = await loadGraphOutcome(root);
-      if (prior.status === "rejected" && !values["json"]) {
+      iOpts.onPrior = (status) => {
+      if (status === "rejected" && !values["json"]) {
         process.stdout.write(
           `myco: existing index at ${terminalData(path.join(path.resolve(root), ".myco"))} was REFUSED `
             + `(malformed or incompatible format) — re-indexing…\n`,
         );
-      } else if (prior.status === "absent" && !values["json"]) {
+      } else if (status === "absent" && !values["json"]) {
         // Informational note → stdout (stderr is errors only).
         process.stdout.write(`myco: indexing ${terminalData(path.resolve(root))} (first run)…\n`);
       }
+      };
       const built = await buildIndex(root, iOpts);
       graph = built.graph;
       unreadableDuringRefresh = built.unreadablePaths;
@@ -567,7 +602,9 @@ async function cmdSearch(
         );
       }
     }
+    note(memoryMode(graph));
     outcome = await search(root, graph, pattern, sOpts);
+    graph.dispose();
     if (!isError(outcome) && manifestVerdict !== null) {
       outcome = { ...outcome, source: manifestVerdict.source, indexManifest: { state: manifestVerdict.state, reasons: manifestVerdict.reasons } };
       if (manifestVerdict.state === "unusable") {
@@ -610,8 +647,8 @@ async function cmdSearch(
           tree.coverage.index = { files: [...graph.files()].length, layout: layout.layout, shards: layout.shards };
           if (!isError(outcome) && outcome.longLineRefusals.length > 0) {
             tree.coverage.refused.push(
-              ...outcome.longLineRefusals.map((r) => `TriRegex ${r.code} at ${r.path}:${r.line}: ${r.reason}`),
             );
+            for (const r of outcome.longLineRefusals) tree.coverage.refused.push(`TriRegex ${r.code} at ${r.path}:${r.line}: ${r.reason}`);
           }
           process.stdout.write(renderCoverage(tree.coverage) + "\n");
         }
@@ -651,6 +688,7 @@ async function cmdSearch(
       }) + "\n");
     }
   }
+  note(gpu!.describe());
   if (isError(outcome)) {
     process.stderr.write(`myco: ${terminalData(outcome.error)}\n`);
     return 2;
@@ -825,6 +863,10 @@ async function run(argv: string[]): Promise<number> {
       config: { type: "string" },
       "no-index": { type: "boolean" },
       deep: { type: "boolean" },
+      gpu: { type: "string" },
+      "memory-budget": { type: "string" },
+      "block-size": { type: "string" },
+      verbose: { type: "boolean" },
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "v" },
     },
@@ -840,6 +882,25 @@ async function run(argv: string[]): Promise<number> {
   }
 
   const [first, ...rest] = positionals;
+  if (first === "help" || first === "version") return dispatch(first!, rest, values);
+  runtime = resolveRuntime({ gpu: values.gpu, memoryBudget: values["memory-budget"], blockSize: values["block-size"] });
+  verbose = Boolean(values.verbose);
+  // Children (run-all) and library loaders see the same settings.
+  process.env["MYCO_GPU"] = runtime.gpu;
+  process.env["MYCO_MEMORY_BUDGET"] = String(runtime.memoryBudgetMb);
+  process.env["MYCO_BLOCK_SIZE"] = String(runtime.blockSizeMb);
+  gpu = new GpuSession(runtime.gpu, { blockBytes: runtime.blockBytes });
+  try {
+    if (runtime.gpu === "on") await gpu.init();
+    const code = await dispatch(first, rest, values);
+    if (first === "index") { gpu.note("indexing runs on the CPU"); note(gpu.describe()); }
+    return code;
+  } finally {
+    gpu.close();
+  }
+}
+
+async function dispatch(first: string | undefined, rest: string[], values: Record<string, unknown>): Promise<number> {
   const { index: iOpts } = toOptions(values);
   if (values["at"] !== undefined && first !== "index") {
     // Never silently ignore a pin: search/compare read the working folder and branches.

@@ -254,8 +254,39 @@ export async function indexBranchTarget(gitTop, planeInfo, prevTarget, opts) {
   }
 
   const prevByPath = new Map((prevTarget?.files || []).map((f) => [f.path, f]));
+  const records = [];
+  let reused = 0;
+  let reparsed = 0;
+
+  const onBlob = (blob) => {
+    if (blob.artifact) {
+      records.push(buildArtifactRecord(blob));
+      reparsed++;
+      return;
+    }
+    const prev = prevByPath.get(blob.path);
+    if (prev && !opts.deep && prev.sha256 === blob.sha256 && !needsReclassification(prevTarget, prev)) {
+      records.push(prev);
+      reused++;
+      return;
+    }
+    const parsed = parseFile(blob.path, blob.content);
+    const classification = classifyFile(blob.path, parsed, blob.content);
+    records.push(buildFileRecord({
+      path: blob.path,
+      size: blob.size,
+      mtimeMs: null,
+      sha256: blob.sha256,
+      uncommitted: false,
+    }, parsed, classification));
+    reparsed++;
+  };
+
   const read = await readBranchPlane(gitTop, planeInfo.fullCommit || planeInfo.commit, {
     maxBytes: opts.maxBytes,
+    onBlob,
+    batchBytes: opts.batchBytes,
+    batchFiles: opts.batchFiles,
   });
 
   if (read.error) {
@@ -272,34 +303,6 @@ export async function indexBranchTarget(gitTop, planeInfo, prevTarget, opts) {
       docDrift: [],
       files: [],
     };
-  }
-
-  const records = [];
-  let reused = 0;
-  let reparsed = 0;
-
-  for (const blob of read.blobs) {
-    if (blob.artifact) {
-      records.push(buildArtifactRecord(blob));
-      reparsed++;
-      continue;
-    }
-    const prev = prevByPath.get(blob.path);
-    if (prev && !opts.deep && prev.sha256 === blob.sha256 && !needsReclassification(prevTarget, prev)) {
-      records.push(prev);
-      reused++;
-      continue;
-    }
-    const parsed = parseFile(blob.path, blob.content);
-    const classification = classifyFile(blob.path, parsed, blob.content);
-    records.push(buildFileRecord({
-      path: blob.path,
-      size: blob.size,
-      mtimeMs: null,
-      sha256: blob.sha256,
-      uncommitted: false,
-    }, parsed, classification));
-    reparsed++;
   }
 
   const currentPaths = new Set(records.map((r) => r.path));
@@ -509,6 +512,14 @@ export function renderGraphMarkdown(projectName, manifest, targets) {
   return lines.join("\n");
 }
 
+/** Keep only what the cross-plane sections of INDEX.md and GRAPH.md need. */
+export function slimTarget(t) {
+  return { ...t, docDrift: [], files: (t.files || []).map((f) => ({ path: f.path, primaryCategory: f.primaryCategory, uncommitted: f.uncommitted })) };
+}
+
+/** Approximate heap cost of a parsed target, relative to its JSON size. */
+export const HEAP_PER_JSON_BYTE = 4;
+
 export function manifestEntry(t) {
   return {
     plane: t.plane,
@@ -587,21 +598,26 @@ async function indexProjectLocked(absRoot, opts) {
   await ensureCache(indexDir);
 
   const indexedTargets = [];
+  let retained = 0;
   const staged = [];
   try {
     for (const planeInfo of selectedPlanes) {
       const tFile = path.join(targetsDir, planeInfo.token, "index.json");
-      const prev = await loadPreviousTarget(tFile);
+      let prev = await loadPreviousTarget(tFile);
 
       let result;
       if (planeInfo.kind === "branch") {
-        result = await indexBranchTarget(discovered.gitTop, planeInfo, prev, { maxBytes, deep });
+        result = await indexBranchTarget(discovered.gitTop, planeInfo, prev, { maxBytes, deep, batchBytes: opts.batchBytes, batchFiles: opts.batchFiles });
       } else {
         result = await indexDiskTarget(planeInfo, prev, { maxBytes, deep, isGit: discovered.isGit });
       }
 
-      staged.push(await stageWrite(indexDir, tFile, JSON.stringify(result) + "\n"));
-      indexedTargets.push(result);
+      prev = null;
+      const json = JSON.stringify(result) + "\n";
+      staged.push(await stageWrite(indexDir, tFile, json));
+      retained += json.length * HEAP_PER_JSON_BYTE;
+      const isPrimary = result.plane === "X" || indexedTargets.length === 0;
+      indexedTargets.push(opts.memoryBudgetBytes && !isPrimary && retained > opts.memoryBudgetBytes ? slimTarget(result) : result);
     }
 
     const manifest = {
@@ -635,22 +651,33 @@ export async function loadIndex(rootDir, opts = {}) {
   const targets = [];
   for (const t of manifest.targets || []) {
     if (opts.filter && !opts.filter(t)) continue;
+    const loaded = await loadTarget(absRoot, t);
+    targets.push(opts.reduce ? await opts.reduce(loaded) : loaded);
+  }
+  return { manifest, targets };
+}
+
+/** Load one indexed target. */
+export async function loadTarget(rootDir, t) {
+  const absRoot = path.resolve(rootDir);
+  const indexDir = path.join(absRoot, INDEX_DIR_NAME);
+  {
     const tFile = path.join(indexDir, "targets", t.token, "index.json");
     try {
       await assertCachePath(indexDir, tFile, "file");
       const tr = await fs.readFile(tFile, "utf8");
       const parsed = JSON.parse(tr);
       if (!parsed || !Array.isArray(parsed.files)) throw new Error("Invalid target index");
-      targets.push({ ...parsed, files: parsed.files.filter((f) => !f || typeof f.path !== "string" || (!isCachePath(f.path) && !excludedLocations().some((c) => within(c, path.join(parsed.worktree || absRoot, f.path))))) });
+      const caches = excludedLocations();
+      return { ...parsed, files: parsed.files.filter((f) => !f || typeof f.path !== "string" || (!isCachePath(f.path) && !caches.some((c) => within(c, path.join(parsed.worktree || absRoot, f.path))))) };
     } catch {
-      targets.push({ ...t, status: "error", error: "Target index file unreadable", files: [], docDrift: [] });
+      return { ...t, status: "error", error: "Target index file unreadable", files: [], docDrift: [] };
     }
   }
-  return { manifest, targets };
 }
 
 export async function checkStale(rootDir) {
-  const loaded = await loadIndex(rootDir);
+  const loaded = await loadIndex(rootDir, { filter: (t) => t.plane === "X" });
   if (!loaded) return { exists: false, staleFiles: [], addedFiles: [], removedFiles: [], docDrift: [] };
 
   const xTarget = loaded.targets.find((t) => t.plane === "X");

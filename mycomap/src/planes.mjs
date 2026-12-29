@@ -476,6 +476,19 @@ export async function readBranchPlane(gitTop, commitSha, opts = {}) {
     candidates.push({ path: relPosix, oid, size });
   }
 
+  // With onBlob, contents are consumed in bounded batches and never all held at once.
+  if (opts.onBlob) {
+    const limit = opts.batchBytes || 16 * 1024 * 1024;
+    for (let i = 0; i < candidates.length;) {
+      let j = i, bytes = 0;
+      while (j < candidates.length && (j === i || (bytes + candidates[j].size <= limit && j - i < (opts.batchFiles || 2048)))) bytes += candidates[j++].size;
+      const batch = await batchReadGitBlobs(gitTop, candidates.slice(i, j), skipped);
+      for (let k = 0; k < batch.length; k++) { opts.onBlob(batch[k]); batch[k] = null; }
+      i = j;
+    }
+    for (const a of artifacts) opts.onBlob(a);
+    return { blobs: [], skipped, skippedSamples, error: null };
+  }
   if (candidates.length === 0) {
     return { blobs: artifacts, skipped, skippedSamples, error: null };
   }
@@ -495,6 +508,7 @@ function batchReadGitBlobs(gitTop, candidates, skipped) {
     const chunks = [];
     child.stdout.on("data", (d) => chunks.push(d));
     child.on("error", () => resolve([]));
+    child.stdin.on("error", () => {});
     child.on("close", () => {
       const buf = Buffer.concat(chunks);
       const results = [];

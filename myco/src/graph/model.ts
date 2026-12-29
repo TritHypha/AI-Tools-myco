@@ -17,6 +17,8 @@
 // memory, which is what makes incremental re-indexing cheap.
 
 import { isCanonicalIndexPath } from "./index-contract.ts";
+import { DiskTermStore, DistinctCounter } from "./term-store.ts";
+import type { ShardRef, TermList, TermProbe } from "./term-store.ts";
 import { isMycomapCachePath } from "../util/mycomap-cache.ts";
 import { isSecretPath } from "../util/secret-files.ts";
 
@@ -76,6 +78,40 @@ export class SearchGraph {
   private nextId: FileId = 0;
   private mycomapFiles = 0;
 
+  // Disk-backed mode: edges live in this store instead of forward/inverted.
+  private disk: DiskTermStore | null = null;
+  private spillAt = Number.POSITIVE_INFINITY;
+  private pendingProbe: TermProbe | null = null;
+  private vocabCap = 2_000_000;
+  private vocab: number | null = null;
+  spoolBytes = 4 * 1024 * 1024;
+
+  /** Keep edges resident only up to maxResidentEdges, then spill them to disk. */
+  enableSpill(maxResidentEdges: number, probe: TermProbe | null = null, vocabCap = 2_000_000): void {
+    this.spillAt = maxResidentEdges;
+    this.pendingProbe = probe;
+    this.vocabCap = vocabCap;
+  }
+
+  /** Start (or move) this graph into disk-backed mode. */
+  useDisk(shards: ShardRef[] = []): DiskTermStore {
+    if (this.disk) return this.disk;
+    const store = new DiskTermStore((id) => this.filesById.get(id)?.path, shards);
+    store.probe = this.pendingProbe;
+    store.spoolBytes = this.spoolBytes;
+    for (const [id, counts] of this.forward) store.put(id, counts, counts.size);
+    this.forward.clear();
+    this.inverted.clear();
+    this.disk = store;
+    return store;
+  }
+
+  diskStore(): DiskTermStore | null { return this.disk; }
+
+  setVocabularySize(n: number): void { this.vocab = n; }
+
+  dispose(): void { this.disk?.dispose(); }
+
   // ---- construction -------------------------------------------------------
 
   // Insert or replace a file and its content-term counts, keeping every derived
@@ -93,6 +129,27 @@ export class SearchGraph {
     contentSkip?: ContentSkip,
     omittedOverlongTerms = 0,
     unknown?: UnknownMarker,
+  ): FileId {
+    return this.insert(path, mtimeMs, size, counts, contentSkip, omittedOverlongTerms, unknown, null);
+  }
+
+  /** Insert a file whose validated terms stay in the index shards. */
+  setStoredFile(
+    path: string, mtimeMs: number, size: number, terms: TermList, shard: number, last: number,
+    contentSkip: ContentSkip | undefined, omittedOverlongTerms: number, unknown: UnknownMarker | undefined,
+  ): FileId {
+    return this.insert(path, mtimeMs, size, new Map(), contentSkip, omittedOverlongTerms, unknown, { terms, shard, last });
+  }
+
+  private insert(
+    path: string,
+    mtimeMs: number,
+    size: number,
+    counts: TermCounts,
+    contentSkip: ContentSkip | undefined,
+    omittedOverlongTerms: number,
+    unknown: UnknownMarker | undefined,
+    stored: { terms: TermList; shard: number; last: number } | null,
   ): FileId {
     if (!isCanonicalIndexPath(path)) {
       throw new Error("MYCO-INDEX-PATH: file path must be canonical and root-relative");
@@ -139,6 +196,14 @@ export class SearchGraph {
     this.filesById.set(id, record);
     this.idByPath.set(path, id);
     if (isMycomapCachePath(path) || isSecretPath(path)) this.mycomapFiles++;
+    if (this.disk === null && this.edges + termCounts.size > this.spillAt) this.useDisk();
+    if (this.disk !== null) {
+      this.vocab = null;
+      if (stored) { this.disk.attach(id, stored.shard, stored.last, stored.terms); this.edges += stored.terms.length; }
+      else { this.disk.put(id, termCounts, termCounts.size); this.edges += termCounts.size; }
+      this.indexName(record);
+      return id;
+    }
     this.forward.set(id, termCounts);
 
     for (const [term, count] of termCounts) {
@@ -158,9 +223,10 @@ export class SearchGraph {
   withoutMycomapCache(): SearchGraph {
     if (this.mycomapFiles === 0) return this;
     const copy = new SearchGraph();
+    if (this.disk) copy.enableSpill(0, null, this.vocabCap);
     for (const rec of this.filesById.values()) {
       if (isMycomapCachePath(rec.path) || isSecretPath(rec.path)) continue;
-      copy.setFile(rec.path, rec.mtimeMs, rec.size, this.forward.get(rec.id) ?? new Map(),
+      copy.setFile(rec.path, rec.mtimeMs, rec.size, this.forwardOf(rec.id) ?? new Map(),
         rec.contentSkip, rec.omittedOverlongTerms ?? 0, rec.unknown);
     }
     return copy;
@@ -177,6 +243,11 @@ export class SearchGraph {
     const id = this.idByPath.get(path);
     if (id === undefined) return;
 
+    if (this.disk) {
+      this.edges -= this.disk.count(id);
+      this.disk.drop(id);
+      this.vocab = null;
+    }
     const counts = this.forward.get(id);
     if (counts) {
       this.edges -= counts.size;
@@ -187,8 +258,9 @@ export class SearchGraph {
         if (bucket.size === 0) this.inverted.delete(term);
       }
     }
-    for (const [term, ids] of this.names) {
-      if (ids.delete(id) && ids.size === 0) this.names.delete(term);
+    for (const term of nameTermsOf(path)) {
+      const ids = this.names.get(term);
+      if (ids && ids.delete(id) && ids.size === 0) this.names.delete(term);
     }
     if (isMycomapCachePath(path) || isSecretPath(path)) this.mycomapFiles--;
     this.forward.delete(id);
@@ -247,6 +319,16 @@ export class SearchGraph {
   }
 
   termCount(): number {
+    if (this.disk) {
+      if (this.vocab === null) {
+        const counter = new DistinctCounter(this.vocabCap);
+        try {
+          for (const [, terms] of this.disk.entries()) for (const e of terms) counter.add(e[0]);
+          this.vocab = counter.total();
+        } finally { counter.dispose(); }
+      }
+      return this.vocab;
+    }
     return this.inverted.size;
   }
 
@@ -257,17 +339,28 @@ export class SearchGraph {
 
   // The forward edges of a file node (its term counts) — used to persist.
   forwardOf(id: FileId): TermCounts | undefined {
+    if (this.disk) return this.filesById.has(id) ? new Map(this.disk.get(id)) : undefined;
     return this.forward.get(id);
   }
 
   // Files that contain an exact content term (the core traversal).
   filesWithTerm(term: string): Map<FileId, number> | undefined {
+    if (this.disk) {
+      const out = new Map<FileId, number>();
+      for (const [id, terms] of this.disk.entries()) for (const e of terms) if (e[0] === term) { out.set(id, e[1]); break; }
+      return out.size ? out : undefined;
+    }
     return this.inverted.get(term);
   }
 
   // Every indexed content term — the dictionary, walked for prefix/substring
   // queries where an exact key won't do.
   terms(): IterableIterator<string> {
+    if (this.disk) {
+      const all = new Set<string>();
+      for (const [, terms] of this.disk.entries()) for (const e of terms) all.add(e[0]);
+      return all.values();
+    }
     return this.inverted.keys();
   }
 

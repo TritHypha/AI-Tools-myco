@@ -12,6 +12,13 @@ that the silence was the defect, not the narrowing.
 
 ## [Unreleased]
 
+### Memory and GPU
+
+- Added `--memory-budget`: large indexes keep term links on disk instead of running out of memory.
+- Added `--block-size`: indexing, loading, saving, search and GPU dispatch run in bounded blocks.
+- Added `--gpu auto|on|off` (default `auto`) and `--verbose`; `myco status` reports the backend.
+- Search loads the index once, caps stored matches, streams branch results and batches regex worker messages.
+
 ### Fixed
 
 - The active sharded graph now has an owner-requested 100 GB decimal roof,
@@ -218,7 +225,7 @@ after it.
   the first. Field report 2026-07-25: a session wanted "does this token appear
   anywhere under `packages-galerina/**/src`" and had no way to ask.
   - A metacharacter-free pattern is a **segment-aware prefix**, not a string prefix:
-    `--in src` matches `src/a.ts` and never `srcfoo/a.ts`. The boundary is the `/`,
+    `--in src` matches `src/cli.ts` and never `srcfoo/cli.ts`. The boundary is the `/`,
     because `packages-galerina` and `packages-galerina-enterprise` are different
     projects and a raw prefix would silently merge them.
   - Globs: `*` within a segment · `**` across segments (matching **zero** segments

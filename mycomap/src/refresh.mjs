@@ -3,7 +3,7 @@ import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import {
   CLASSIFICATION_REVISION, SCHEMA_VERSION, allowedBySettings, indexDiskTarget, indexBranchTarget, loadIndex,
-  loadPreviousTarget, manifestEntry, readManifest, renderGraphMarkdown,
+  loadPreviousTarget, slimTarget, manifestEntry, readManifest, renderGraphMarkdown,
   renderIndexMarkdown, reuseWorkingToken, scanFingerprint,
 } from "./indexer.mjs";
 import { discoverPlanes, walkDiskPlane } from "./planes.mjs";
@@ -94,6 +94,11 @@ async function inspect(root, manifest, opts) {
       prev.commit !== p.commit || prev.branch !== p.branch || prev.id !== p.id ||
       prev.name !== p.name || prev.worktree !== p.worktree
     ));
+    if (opts.reduce) {
+      const reduced = prev && !changed && !metadataChanged ? await opts.reduce(prev) : null;
+      items.push({ p, file, prev: reduced, deferred: true, walk: changed ? walk : null, changed, metadataChanged });
+      continue;
+    }
     items.push({ p, file, prev, walk, changed, metadataChanged });
   }
 
@@ -222,7 +227,7 @@ export async function refreshForSearch(rootDir, rawOpts = {}) {
 
   const fallback = async (err) => {
     if (err instanceof ScopeError) throw err;
-    const loaded = await loadIndex(root, { filter: (t) => matchesScope(t, opts) });
+    const loaded = await loadIndex(root, { filter: (t) => matchesScope(t, opts), reduce: opts.reduce });
     if (!loaded) return null;
     const reason = String(err?.message || err).replace(/[\r\n]+/g, " ");
     return {
@@ -237,7 +242,7 @@ export async function refreshForSearch(rootDir, rawOpts = {}) {
 
   if (opts.noRefresh) {
     checkRequestedScope(savedSettings(manifest), opts, root, manifest);
-    const loaded = await loadIndex(root, { filter: (t) => matchesScope(t, opts) });
+    const loaded = await loadIndex(root, { filter: (t) => matchesScope(t, opts), reduce: opts.reduce });
     return loaded && {
       ...loaded,
       freshness: {
@@ -286,11 +291,14 @@ export async function refreshForSearch(rootDir, rawOpts = {}) {
       const staged = [];
       try {
         const results = [];
+        const reduced = [];
+        const docEntries = [];
         for (const item of st.items) {
+          if (item.deferred) item.prev = await loadPreviousTarget(item.file);
           let result = item.prev;
           if (item.changed) {
             result = item.p.kind === "branch"
-              ? await indexBranchTarget(st.discovered.gitTop, item.p, item.prev, { maxBytes: st.maxBytes, deep: false })
+              ? await indexBranchTarget(st.discovered.gitTop, item.p, item.prev, { maxBytes: st.maxBytes, deep: false, batchBytes: opts.batchBytes, batchFiles: opts.batchFiles })
               : await indexDiskTarget(item.p, item.prev, {
                   maxBytes: st.maxBytes, deep: false, isGit: st.discovered.isGit, strict: true, walk: item.walk,
                 });
@@ -311,7 +319,11 @@ export async function refreshForSearch(rootDir, rawOpts = {}) {
           if (item.changed || item.metadataChanged) {
             staged.push(await stageWrite(indexDir, item.file, JSON.stringify(result) + "\n"));
           }
-          results.push(result);
+          if (opts.reduce) {
+            docEntries.push(manifestEntry(result));
+            reduced.push(await opts.reduce(result));
+            results.push(result.plane === "X" || results.length === 0 ? result : slimTarget(result));
+          } else results.push(result);
         }
 
         const entries = [];
@@ -319,14 +331,14 @@ export async function refreshForSearch(rootDir, rawOpts = {}) {
         for (const old of current.targets) {
           const idx = results.findIndex((r) => sameTarget(old, r));
           if (idx >= 0) {
-            entries.push(manifestEntry(results[idx]));
+            entries.push(docEntries[idx] || manifestEntry(results[idx]));
             used.add(idx);
           } else if (!st.removed.some((r) => sameTarget(r, old))) {
             entries.push(old);
           }
         }
         results.forEach((r, idx) => {
-          if (!used.has(idx)) entries.push(manifestEntry(r));
+          if (!used.has(idx)) entries.push(docEntries[idx] || manifestEntry(r));
         });
 
         const next = {
@@ -344,7 +356,7 @@ export async function refreshForSearch(rootDir, rawOpts = {}) {
         await publishWrites(indexDir, staged);
         return {
           manifest: next,
-          targets: results,
+          targets: opts.reduce ? reduced : results,
           freshness: { stale: false, refreshed: true },
         };
       } finally {

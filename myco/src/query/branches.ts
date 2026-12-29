@@ -16,7 +16,8 @@
 // argument goes after `--` as a :(literal) pathspec, so spaces, unicode,
 // newlines, quotes, backslashes, leading '-' and glob characters are exact.
 
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
+import { StringDecoder } from "node:string_decoder";
 import { createHash } from "node:crypto";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
@@ -360,6 +361,56 @@ export function parseGrepZ(out: string, revPrefix: string): TreeHit[] {
   return hits;
 }
 
+/** End offset of the last complete grep -z record in buf (0 if none). */
+function completeRecordsEnd(buf: string): number {
+  let i = 0;
+  for (;;) {
+    const a = buf.indexOf("\0", i);
+    if (a < 0) return i;
+    const b = buf.indexOf("\0", a + 1);
+    if (b < 0) return i;
+    const nl = buf.indexOf("\n", b + 1);
+    if (nl < 0) return i;
+    i = nl + 1;
+  }
+}
+
+/** Run git grep and hand complete records to sink as they arrive, with backpressure. */
+async function streamGrep(cwd: string, args: string[], revPrefix: string, sink: (hits: TreeHit[]) => Promise<void>): Promise<{ code: number; stderr: string }> {
+  const child = spawn("git", ["-c", "core.quotePath=false", "-C", cwd, ...args], { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+  let stderr = "";
+  child.stderr.setEncoding("utf8");
+  child.stderr.on("data", (d: string) => { if (stderr.length < 64 * 1024) stderr += d; });
+  const closed = new Promise<number>((resolve) => {
+    child.on("error", () => resolve(128));
+    child.on("close", (code) => resolve(code ?? 128));
+  });
+  const dec = new StringDecoder("utf8");
+  let pending: string[] = [];
+  let pendingLen = 0;
+  try {
+    for await (const chunk of child.stdout as AsyncIterable<Buffer>) {
+      const piece = dec.write(chunk);
+      pending.push(piece);
+      pendingLen += piece.length;
+      if (pendingLen < 256 * 1024 || !piece.includes("\n")) continue;
+      const buf = pending.join("");
+      const end = completeRecordsEnd(buf);
+      if (end === 0) { pending = [buf]; continue; }
+      await sink(parseGrepZ(buf.slice(0, end), revPrefix));
+      const rest = buf.slice(end);
+      pending = rest ? [rest] : [];
+      pendingLen = rest.length;
+    }
+    const tail = pending.join("") + dec.end();
+    if (tail) await sink(parseGrepZ(tail, revPrefix));
+  } catch (e) {
+    child.kill();
+    throw e;
+  }
+  return { code: await closed, stderr };
+}
+
 export interface TargetResult {
   kind: Target["kind"]; name: string; token: string; commit: string;
   status: "ok" | "error"; hits: number; files: number | null; error?: string;
@@ -398,21 +449,59 @@ export async function searchTree(
     const tdir = path.join(qdir, t.token);
     await fs.mkdir(tdir, { recursive: true });
     await writeTargetJson(tdir, t);
-    let res: GitResult;
-    if (t.kind === "branch") {
-      res = await git(top, [...grepArgs(pattern, opts), t.commit, "--", ".", ":(exclude).myco", ...MYCOMAP_GIT_EXCLUDES, ...SECRET_GIT_EXCLUDES]);
-    } else if (await isMycomapCacheLocation(t.dir!) || await isSecretLocation(t.dir!)) {
-      res = { code: 1, stdout: "", stderr: "" };
-    } else {
-      const exists = await fs.stat(t.dir!).then((s) => s.isDirectory(), () => false);
-      res = exists
-        ? await git(t.dir!, [...grepArgs(pattern, opts), "--untracked", "--", ".", ":(exclude).myco", ...MYCOMAP_GIT_EXCLUDES, ...SECRET_GIT_EXCLUDES])
-        : { code: 128, stdout: "", stderr: `worktree path not readable: ${t.dir}` };
-    }
     const targetExcluded = t.kind === "worktree" && (await isMycomapCacheLocation(t.dir!) || await isSecretLocation(t.dir!));
+    const base = t.kind === "branch" ? top : t.dir!;
+    const caches = projectCacheLocations();
+    const short = t.commit.slice(0, 12);
+    const txtPath = path.join(tdir, "hits.txt");
+    const jsonPath = path.join(tdir, "hits.json");
+    const txt = await fs.open(txtPath, "w");
+    const json = await fs.open(jsonPath, "w");
+    let count = 0;
+    let lastPath: string | null = null;
+    let lastSkip = false;
+    const sink = async (batch: TreeHit[]): Promise<void> => {
+      let outText = "";
+      let outJson = "";
+      for (const hit of batch) {
+        if (hit.path !== lastPath) {
+          lastPath = hit.path;
+          lastSkip = targetExcluded || isMycomapCachePath(hit.path) || isSecretPath(hit.path) || isConfiguredProjectCache(path.join(base, hit.path), caches)
+            || (t.kind === "worktree" && (await resolvesIntoMycomapCache(path.join(base, hit.path)) || await resolvesIntoSecretPath(path.join(base, hit.path))));
+        }
+        if (lastSkip) continue;
+        outText += `${repoName}@${short}:${quotePath(hit.path)}:${hit.line}:${hit.text}\n`;
+        outJson += (count === 0 ? "\n" : ",\n") + "    " + JSON.stringify(hit, null, 2).replace(/\n/g, "\n    ");
+        count++;
+      }
+      if (outText) { await txt.writeFile(outText, "utf8"); await json.writeFile(outJson, "utf8"); }
+    };
+    let res: { code: number; stderr: string };
+    const excludes = ["--", ".", ":(exclude).myco", ...MYCOMAP_GIT_EXCLUDES, ...SECRET_GIT_EXCLUDES];
+    try {
+      // Byte-identical to JSON.stringify({ repo, commit, hits }, null, 2).
+      const head = JSON.stringify({ repo: repoName, commit: t.commit, hits: [] }, null, 2);
+      await json.writeFile(head.slice(0, head.lastIndexOf("[]")) + "[", "utf8");
+      if (t.kind === "branch") {
+        res = await streamGrep(top, [...grepArgs(pattern, opts), t.commit, ...excludes], `${t.commit}:`, sink);
+      } else if (targetExcluded) {
+        res = { code: 1, stderr: "" };
+      } else {
+        const exists = await fs.stat(t.dir!).then((s) => s.isDirectory(), () => false);
+        res = exists
+          ? await streamGrep(t.dir!, [...grepArgs(pattern, opts), "--untracked", ...excludes], "", sink)
+          : { code: 128, stderr: `worktree path not readable: ${t.dir}` };
+      }
+      await json.writeFile((count > 0 ? "\n  " : "") + "]\n}\n", "utf8");
+    } finally {
+      await txt.close();
+      await json.close();
+    }
     const files = targetExcluded ? 0 : res.code === 0 || res.code === 1 ? await countFiles(t, top) : null;
     // git grep: 0 = hits, 1 = none, anything else = could not read.
     if (res.code !== 0 && res.code !== 1) {
+      await fs.rm(txtPath, { force: true });
+      await fs.rm(jsonPath, { force: true });
       const error = res.stderr.trim() || `git grep exited ${res.code}`;
       await fs.writeFile(path.join(tdir, "ERROR.txt"), error + "\n", "utf8");
       results.push({ kind: t.kind, name: t.name, token: t.token, commit: t.commit, status: "error", hits: 0, files, error });
@@ -420,19 +509,9 @@ export async function searchTree(
       coverage.targets.push({ token: t.token, name: t.name, kind: t.kind, files, status: "UNREADABLE", note: error });
       continue;
     }
-    const hits: TreeHit[] = [];
-    for (const hit of parseGrepZ(res.stdout, t.kind === "branch" ? `${t.commit}:` : "")) {
-      if (targetExcluded || isMycomapCachePath(hit.path) || isSecretPath(hit.path) || isConfiguredProjectCache(path.join(t.kind === "branch" ? top : t.dir!, hit.path))) continue;
-      if (t.kind === "worktree" && (await resolvesIntoMycomapCache(path.join(t.dir!, hit.path)) || await resolvesIntoSecretPath(path.join(t.dir!, hit.path)))) continue;
-      hits.push(hit);
-    }
-    const short = t.commit.slice(0, 12);
-    const lines = hits.map((h) => `${repoName}@${short}:${quotePath(h.path)}:${h.line}:${h.text}`);
-    await fs.writeFile(path.join(tdir, "hits.txt"), lines.length ? lines.join("\n") + "\n" : "", "utf8");
-    await fs.writeFile(path.join(tdir, "hits.json"), JSON.stringify({ repo: repoName, commit: t.commit, hits }, null, 2) + "\n", "utf8");
-    results.push({ kind: t.kind, name: t.name, token: t.token, commit: t.commit, status: "ok", hits: hits.length, files });
+    results.push({ kind: t.kind, name: t.name, token: t.token, commit: t.commit, status: "ok", hits: count, files });
     coverage.targets.push({ token: t.token, name: t.name, kind: t.kind, files,
-      status: targetExcluded ? "EXCLUDED" : `${hits.length} hit(s)`,
+      status: targetExcluded ? "EXCLUDED" : `${count} hit(s)`,
       ...(targetExcluded ? { note: MYCOMAP_CACHE_ERROR } : {}) });
     if (targetExcluded) coverage.skipped.push(t.token + ": " + MYCOMAP_CACHE_ERROR);
     else if (t.kind === "branch") coverage.branches.searched++;

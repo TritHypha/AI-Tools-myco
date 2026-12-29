@@ -18,7 +18,13 @@ import { SECRET_FILE_ERROR, isSecretLocation, isSecretPath, resolvesIntoSecretPa
 import type { FileId, SearchGraph, UnknownMarker } from "../graph/model.ts";
 import { foldCase, hasUpper, wordScanner } from "../util/normalize.ts";
 import { applyPathFilter, type PathFilter } from "./path-filter.ts";
-import { RegexExecutor } from "./regex-executor.ts";
+import { constants as bufferConstants } from "node:buffer";
+import { RegexExecutor, REGEX_BATCH_LINES, REGEX_BATCH_CHARS } from "./regex-executor.ts";
+import type { RegexScanResult } from "./regex-executor.ts";
+import { TermProbe } from "../graph/term-store.ts";
+import { STREAM_THRESHOLD_BYTES, detach, textBlocks } from "../util/text-stream.ts";
+import { makeFilter } from "../gpu/runtime.ts";
+import type { GpuFilter, GpuSessionLike } from "../gpu/runtime.ts";
 import {
   assessRegexSafety,
   MAX_REGEX_LINE_LEN,
@@ -41,6 +47,13 @@ export interface SearchOptions {
   // Restrict the search to part of the tree (`--in`). A user-requested coverage
   // cap, so the result reports what it removed — see pathFilterExcluded below.
   pathFilter?: PathFilter;
+  /** Optional GPU prefilter session. Results are identical with or without it. */
+  gpu?: GpuSessionLike;
+  /** Soft memory budget in bytes; bounds GPU read-ahead batches. */
+  memoryBudgetBytes?: number;
+  /** Bytes and files handled per search block. */
+  blockBytes?: number;
+  blockFiles?: number;
 }
 
 export interface Match {
@@ -290,6 +303,21 @@ function intersect(a: Set<FileId>, b: Set<FileId>): Set<FileId> {
 }
 
 // Phase 1: candidate file ids, or null meaning "no usable prune — scan all".
+/** Postings a query needs, so a disk-backed index can gather them while loading. */
+export function probeFor(query: string, opts: Pick<SearchOptions, "mode" | "files">): TermProbe | null {
+  if (opts.files || opts.mode === "regex") return null;
+  const terms = queryTerms(query);
+  return terms.length === 0 ? null : new TermProbe(terms, opts.mode !== "word");
+}
+
+/** Conservative GPU prefilter for a query, or null. */
+export function gpuFilterFor(query: string, mode: MatchMode, sensitive: boolean): GpuFilter | null {
+  if (mode !== "regex") return makeFilter([query], !sensitive);
+  // Only plain literal alternations, optionally anchored.
+  const parts = query.split("|").map((p) => p.replace(/^\^/, "").replace(/\$$/, ""));
+  return parts.every((p) => /^[A-Za-z0-9_ ,:;=@#%&!-]+$/.test(p)) ? makeFilter(parts, !sensitive) : null;
+}
+
 function candidates(
   graph: SearchGraph,
   terms: string[],
@@ -297,10 +325,15 @@ function candidates(
 ): FileId[] | null {
   if (mode === "regex" || terms.length === 0) return null;
 
+  const disk = graph.diskStore();
+  const probe = disk ? disk.run(new TermProbe(terms, mode !== "word")) : null;
   let acc: Set<FileId> | null = null;
-  for (const tok of terms) {
-    const fileSet = new Set<FileId>();
-    if (mode === "word") {
+  for (let t = 0; t < terms.length; t++) {
+    const tok = terms[t]!;
+    let fileSet = new Set<FileId>();
+    if (probe) {
+      fileSet = probe.postings(t, (id) => disk!.has(id));
+    } else if (mode === "word") {
       const files = graph.filesWithTerm(tok);
       if (files) for (const id of files.keys()) fileSet.add(id);
     } else {
@@ -409,6 +442,15 @@ function scanLine(
 }
 
 // Phase 2 for one file: read it and collect line matches.
+/** Matches kept per file: enough to fill the limit and to show it was exceeded. */
+function keepCap(limit: number): number {
+  return Number.isFinite(limit) ? Math.max(1, Math.floor(limit) + 1) : Number.POSITIVE_INFINITY;
+}
+
+function appendAll<T>(into: T[], items: T[]): void {
+  for (const item of items) into.push(item);
+}
+
 async function matchFile(
   absPath: string,
   relPath: string,
@@ -416,48 +458,78 @@ async function matchFile(
   context: number,
   loose?: RegExp,
   lit?: LiteralQuery,
-): Promise<{ hits: Match[]; excludedByBoundary: boolean; refusals: LongLineRefusal[]; unreadable: boolean }> {
-  let text: string;
-  try {
-    text = await fs.readFile(absPath, "utf8");
-  } catch {
-    return { hits: [], excludedByBoundary: false, refusals: [], unreadable: true };
-  }
-  const lines = text.split("\n");
+  keep = Number.POSITIVE_INFINITY,
+  preloaded?: string,
+  size = 0,
+): Promise<{ hits: Match[]; total: number; excludedByBoundary: boolean; refusals: LongLineRefusal[]; unreadable: boolean }> {
   const out: Match[] = [];
   const refusals: LongLineRefusal[] = [];
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i] ?? "";
-    let lineHits: Array<{ col: number; length: number }>;
-    if (line.length > MAX_REGEX_LINE_LEN && lit !== undefined) {
-      const streamed = scanLiteralLongLine(line, lit);
-      if ("refused" in streamed) {
-        refusals.push({ path: relPath, line: i + 1, ...streamed.refused });
-        lineHits = scanLine(line, matcher); // prefix only; the refusal marks the result incomplete
+  let total = 0;
+  let looseHit = false;
+  let base = 0;
+  // Lines from earlier blocks still needed as context.
+  let carry: string[] = [];
+  let pendingAfter: Match[] = [];
+
+  const scanBlock = (lines: string[]): void => {
+    for (const m of pendingAfter) {
+      const need = context - m.after.length;
+      for (let k = 0; k < need && k < lines.length; k++) m.after.push(detach(lines[k]!));
+    }
+    pendingAfter = pendingAfter.filter((m) => m.after.length < context);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i] ?? "";
+      let lineHits: Array<{ col: number; length: number }>;
+      if (line.length > MAX_REGEX_LINE_LEN && lit !== undefined) {
+        const streamed = scanLiteralLongLine(line, lit);
+        if ("refused" in streamed) {
+          refusals.push({ path: relPath, line: base + i + 1, ...streamed.refused });
+          lineHits = scanLine(line, matcher); // prefix only; the refusal marks the result incomplete
+        } else {
+          lineHits = streamed.hits;
+        }
       } else {
-        lineHits = streamed.hits;
+        lineHits = scanLine(line, matcher);
+      }
+      total += lineHits.length;
+      if (lineHits.length === 0 || out.length >= keep) continue;
+      let before: string[] = [];
+      let after: string[] = [];
+      if (context > 0) {
+        before = lines.slice(Math.max(0, i - context), i).map(detach);
+        if (before.length < context && carry.length > 0) before = [...carry.slice(carry.length - Math.min(carry.length, context - before.length)), ...before];
+        after = lines.slice(i + 1, i + 1 + context).map(detach);
+      }
+      const text = detach(line);
+      for (const hit of lineHits) {
+        if (out.length >= keep) break;
+        const m: Match = { path: relPath, line: base + i + 1, col: hit.col, length: hit.length, text, before, after };
+        out.push(m);
+        if (context > 0 && after.length < context && hit === lineHits[0]) pendingAfter.push(m);
+      }
+    }
+    if (context > 0) carry = [...carry, ...lines.slice(Math.max(0, lines.length - context)).map(detach)].slice(-context);
+    base += lines.length;
+  };
+
+  try {
+    if (preloaded === undefined && size > STREAM_THRESHOLD_BYTES) {
+      for await (const block of textBlocks(absPath, bufferConstants.MAX_STRING_LENGTH)) {
+        if (loose !== undefined && total === 0 && !looseHit) looseHit = loose.test(block.text);
+        const lines = block.text.split("\n");
+        if (!block.last) lines.pop();
+        scanBlock(lines);
       }
     } else {
-      lineHits = scanLine(line, matcher);
+      const text = preloaded ?? await fs.readFile(absPath, "utf8");
+      if (loose !== undefined) looseHit = loose.test(text);
+      scanBlock(text.split("\n"));
     }
-    for (const hit of lineHits) {
-      out.push({
-        path: relPath,
-        line: i + 1,
-        col: hit.col,
-        length: hit.length,
-        text: line,
-        before: context > 0 ? lines.slice(Math.max(0, i - context), i) : [],
-        after: context > 0 ? lines.slice(i + 1, i + 1 + context) : [],
-      });
-    }
+  } catch {
+    return { hits: [], total: 0, excludedByBoundary: false, refusals: [], unreadable: true };
   }
-  // Nothing matched, but the file DOES contain the pattern verbatim ⟹ the boundary
-  // test discarded it. We already hold the text, so this costs one extra scan on
-  // zero-hit candidates only.
-  const excludedByBoundary =
-    out.length === 0 && loose !== undefined && loose.test(text);
-  return { hits: out, excludedByBoundary, refusals, unreadable: false };
+  const excludedByBoundary = total === 0 && loose !== undefined && looseHit;
+  return { hits: out, total, excludedByBoundary, refusals, unreadable: false };
 }
 
 async function matchFileRegex(
@@ -468,6 +540,7 @@ async function matchFileRegex(
   maxHits: number,
   operationTimeoutMs: number,
   tri?: { pattern: string; ignoreCase: boolean },
+  preloaded?: string,
 ): Promise<{
   hits: Match[];
   regexLinesTruncated: number;
@@ -478,101 +551,72 @@ async function matchFileRegex(
 }> {
   let text: string;
   try {
-    text = await fs.readFile(absPath, "utf8");
+    text = preloaded ?? await fs.readFile(absPath, "utf8");
   } catch {
-    return {
-      hits: [],
-      regexLinesTruncated: 0,
-      regexTimedOut: false,
-      hitLimitReached: false,
-      refusals: [],
-      unreadable: true,
-    };
+    return { hits: [], regexLinesTruncated: 0, regexTimedOut: false, hitLimitReached: false, refusals: [], unreadable: true };
   }
   const lines = text.split("\n");
   const out: Match[] = [];
   const refusals: LongLineRefusal[] = [];
   let regexLinesTruncated = 0;
-  for (let i = 0; i < lines.length; i++) {
+  const done = (regexTimedOut: boolean, hitLimitReached: boolean) => ({ hits: out, regexLinesTruncated, regexTimedOut, hitLimitReached, refusals, unreadable: false });
+  const add = (i: number, hits: Array<{ col: number; length: number }>): void => {
+    if (hits.length === 0) return;
+    const line = detach(lines[i] ?? "");
+    const before = context > 0 ? lines.slice(Math.max(0, i - context), i).map(detach) : [];
+    const after = context > 0 ? lines.slice(i + 1, i + 1 + context).map(detach) : [];
+    for (const hit of hits) {
+      if (out.length >= maxHits) break;
+      out.push({ path: relPath, line: i + 1, col: hit.col, length: hit.length, text: line, before, after });
+    }
+  };
+  const apply = (i: number, scanned: RegexScanResult): "timeout" | "limit" | null => {
+    if (scanned.lineTruncated) regexLinesTruncated++;
+    if (scanned.timedOut) return "timeout";
+    add(i, scanned.hits);
+    return scanned.hitLimitReached || out.length >= maxHits ? "limit" : null;
+  };
+  let i = 0;
+  while (i < lines.length) {
     const line = lines[i] ?? "";
     if (line.length > MAX_REGEX_LINE_LEN && tri !== undefined) {
-      // Over-long line: stream the WHOLE line through TriRegex (leftmost-longest,
-      // non-backtracking). A refusal falls back to the capped JS prefix scan and
-      // is reported — never read as absence.
       const streamed = scanLongLine(line, tri.pattern, tri.ignoreCase);
       if (!("refused" in streamed)) {
-        for (const hit of streamed.hits) {
-          out.push({
-            path: relPath,
-            line: i + 1,
-            col: hit.col,
-            length: hit.length,
-            text: line,
-            before: context > 0 ? lines.slice(Math.max(0, i - context), i) : [],
-            after: context > 0 ? lines.slice(i + 1, i + 1 + context) : [],
-          });
-        }
-        if (out.length >= maxHits) {
-          return { hits: out, regexLinesTruncated, regexTimedOut: false, hitLimitReached: true, refusals, unreadable: false };
-        }
+        add(i, streamed.hits);
+        if (out.length >= maxHits) return done(false, true);
+        i++;
         continue;
       }
       refusals.push({ path: relPath, line: i + 1, ...streamed.refused });
+      const r = apply(i, await executor.scan(line, MAX_REGEX_LINE_LEN, Math.max(1, maxHits - out.length), operationTimeoutMs));
+      if (r) return done(r === "timeout", r === "limit");
+      i++;
+      continue;
     }
-    const scanned = await executor.scan(
-      line,
-      MAX_REGEX_LINE_LEN,
-      Math.max(1, maxHits - out.length),
-      operationTimeoutMs,
-    );
-    if (scanned.lineTruncated) regexLinesTruncated++;
-    if (scanned.timedOut) {
-      return {
-        hits: out,
-        regexLinesTruncated,
-        regexTimedOut: true,
-        hitLimitReached: false,
-        refusals,
-        unreadable: false,
-      };
+    let end = i;
+    let chars = 0;
+    while (end < lines.length && end - i < REGEX_BATCH_LINES && (end === i || chars < REGEX_BATCH_CHARS)) {
+      const len = lines[end]!.length;
+      if (len > MAX_REGEX_LINE_LEN && tri !== undefined) break;
+      chars += len;
+      end++;
     }
-    for (const hit of scanned.hits) {
-      out.push({
-        path: relPath,
-        line: i + 1,
-        col: hit.col,
-        length: hit.length,
-        text: line,
-        before: context > 0 ? lines.slice(Math.max(0, i - context), i) : [],
-        after: context > 0 ? lines.slice(i + 1, i + 1 + context) : [],
-      });
+    const budget = Math.max(1, maxHits - out.length);
+    const batch = await executor.scanBatch(lines.slice(i, end), MAX_REGEX_LINE_LEN, budget, budget, operationTimeoutMs);
+    for (let k = 0; k < batch.length; k++) {
+      const r = apply(i + k, batch[k]!);
+      if (r) return done(r === "timeout", r === "limit");
     }
-    if (scanned.hitLimitReached || out.length >= maxHits) {
-      return {
-        hits: out,
-        regexLinesTruncated,
-        regexTimedOut: false,
-        hitLimitReached: true,
-        refusals,
-        unreadable: false,
-      };
-    }
+    i = end;
   }
-  return {
-    hits: out,
-    regexLinesTruncated,
-    regexTimedOut: false,
-    hitLimitReached: false,
-    refusals,
-    unreadable: false,
-  };
+  return done(false, false);
 }
 
 // Rank: files with more hits first, then shorter paths, then alphabetical;
 // lines ascending within a file. Keeps the most relevant file at the top.
-function rank(matches: Match[]): Match[] {
-  const perFile = new Map<string, number>();
-  for (const m of matches) perFile.set(m.path, (perFile.get(m.path) ?? 0) + 1);
+function rank(matches: Match[], totals?: Map<string, number>): Match[] {
+  const perFile = totals ?? new Map<string, number>();
+  if (!totals) for (const m of matches) perFile.set(m.path, (perFile.get(m.path) ?? 0) + 1);
   return matches.slice().sort((a, b) => {
     if (a.path !== b.path) {
       const ca = perFile.get(a.path) ?? 0;
@@ -659,22 +703,22 @@ async function searchNamesRegex(
   const { kept, excluded: filtered } = applyPathFilter([...graph.files()], pathFilter);
   const startedAt = Date.now();
 
-  for (const rec of kept) {
+  outer: for (let at = 0; at < kept.length; at += REGEX_BATCH_LINES) {
     const remaining = SEARCH_TIME_BUDGET_MS - (Date.now() - startedAt);
     if (remaining <= 0) {
       searchTimeBudgetExceeded = true;
       break;
     }
+    const chunk = kept.slice(at, at + REGEX_BATCH_LINES);
+    const budget = limit + 1 - matches.length;
+    const batch = await executor.scanBatch(chunk.map((r) => r.path), MAX_REGEX_LINE_LEN, Math.max(1, budget), budget, Math.min(REGEX_OPERATION_TIME_BUDGET_MS, remaining));
+    for (let k = 0; k < batch.length; k++) {
+    const rec = chunk[k]!;
+    const scanned = batch[k]!;
     searched++;
-    const scanned = await executor.scan(
-      rec.path,
-      MAX_REGEX_LINE_LEN,
-      Math.max(1, limit + 1 - matches.length),
-      Math.min(REGEX_OPERATION_TIME_BUDGET_MS, remaining),
-    );
     if (scanned.timedOut) {
       regexTimedOut = true;
-      break;
+      break outer;
     }
     for (const hit of scanned.hits) {
       matches.push({
@@ -689,7 +733,8 @@ async function searchNamesRegex(
     }
     if (scanned.hitLimitReached || matches.length > limit) {
       resultLimitExceeded = true;
-      break;
+      break outer;
+    }
     }
   }
 
@@ -762,6 +807,7 @@ export async function search(
     opts.mode === "word" ? buildLooseProbe(query, sensitive) : undefined;
 
   if (opts.files) {
+    opts.gpu?.note("file-name search runs on the CPU");
     if (opts.mode !== "regex") {
       return searchNames(graph, matcher, opts.limit, loose, opts.pathFilter);
     }
@@ -813,18 +859,74 @@ export async function search(
   let excluded = 0;
   const regexExecutor =
     opts.mode === "regex" ? new RegexExecutor(query, matcher.flags) : undefined;
+  const totals = new Map<string, number>();
+  let totalHits = 0;
+  const keep = keepCap(opts.limit);
+  // Search runs one bounded block at a time. With the GPU, the block's files
+  // are read and prefiltered together, then released before the next block.
+  type Ahead = { skip: boolean; text?: string; reject: boolean };
+  const ahead = new Map<number, Ahead>();
+  let useGpu = false;
+  const windowBytes = opts.blockBytes ?? Math.max(1024 * 1024, Math.min(64 * 1024 * 1024, Math.floor((opts.memoryBudgetBytes ?? 1024 * 1024 * 1024) / 32)));
+  const windowFiles = opts.blockFiles ?? 2048;
+  let blockEnd = 0;
   try {
-    for (const rec of records) {
-      // Whole-search ceiling in addition to the worker's per-operation deadline.
-      // Reporting the exact reason keeps a partial result from reading as absence.
+    if (opts.gpu && records.length > 0) {
+      let estimate = 0;
+      for (const r of records) estimate += r.size;
+      useGpu = await opts.gpu.prepare(gpuFilterFor(query, opts.mode, sensitive), estimate);
+    }
+    const fill = async (from: number): Promise<void> => {
+      ahead.clear();
+      const bufs: Buffer[] = [];
+      const owners: Ahead[] = [];
+      let bytes = 0;
+      let j = from;
+      for (; j < records.length && (j === from || bytes + records[j]!.size <= windowBytes) && j - from < windowFiles; j++) {
+        const rec = records[j]!;
+        const abs = path.join(root, rec.path);
+        const slot: Ahead = { skip: false, reject: false };
+        ahead.set(j, slot);
+        if (isSecretPath(rec.path) || await resolvesIntoSecretPath(abs)) { slot.skip = true; continue; }
+        if (rec.size > STREAM_THRESHOLD_BYTES) continue; // large files stream on the CPU
+        let buf: Buffer;
+        try { buf = await fs.readFile(abs); } catch { continue; }
+        bytes += buf.length;
+        bufs.push(buf);
+        owners.push(slot);
+      }
+      blockEnd = j;
+      const mask = await opts.gpu!.scan(bufs);
+      if (!mask) useGpu = false;
+      bufs.forEach((buf, k) => {
+        // Files that may hold an over-long line stay on the CPU so refusals are reported.
+        if (mask && !mask[k] && buf.length <= MAX_REGEX_LINE_LEN) owners[k]!.reject = true;
+        else owners[k]!.text = buf.toString("utf8");
+      });
+    };
+    for (let idx = 0; idx < records.length; idx++) {
+      const rec = records[idx]!;
     if (Date.now() - startedAt > SEARCH_TIME_BUDGET_MS) {
       budgetExceeded = true;
       break;
     }
+      if (idx >= blockEnd) {
+        ahead.clear();
+        if (useGpu) await fill(idx);
+        else {
+          let bytes = 0;
+          blockEnd = idx;
+          while (blockEnd < records.length && blockEnd - idx < windowFiles && (blockEnd === idx || bytes + records[blockEnd]!.size <= windowBytes)) bytes += records[blockEnd++]!.size;
+        }
+      }
+      const slot = ahead.get(idx);
+      ahead.delete(idx);
       const abs = path.join(root, rec.path);
-      if (isSecretPath(rec.path) || await resolvesIntoSecretPath(abs)) continue;
+      if (slot ? slot.skip : isSecretPath(rec.path) || await resolvesIntoSecretPath(abs)) continue;
       searched++;
+      if (slot?.reject) continue;
       let hits: Match[];
+      let count = 0;
       let excludedByBoundary = false;
       if (regexExecutor !== undefined) {
         const remaining = SEARCH_TIME_BUDGET_MS - (Date.now() - startedAt);
@@ -840,15 +942,17 @@ export async function search(
           Math.max(1, opts.limit + 1 - all.length),
           Math.min(REGEX_OPERATION_TIME_BUDGET_MS, remaining),
           { pattern: query, ignoreCase: !sensitive },
+          slot?.text,
         );
         if (scanned.unreadable) unreadablePaths.push(rec.path);
         hits = scanned.hits;
+        count = hits.length;
         regexLinesTruncated += scanned.regexLinesTruncated;
-        longLineRefusals.push(...scanned.refusals);
+        appendAll(longLineRefusals, scanned.refusals);
         if (scanned.regexTimedOut) {
           regexTimedOut = true;
-          all.push(...hits);
-          if (hits.length > 0) filesMatched.add(rec.path);
+          appendAll(all, hits);
+          if (hits.length > 0) { filesMatched.add(rec.path); totals.set(rec.path, count); totalHits += count; }
           break;
         }
         if (scanned.hitLimitReached) resultLimitExceeded = true;
@@ -860,19 +964,25 @@ export async function search(
           opts.context,
           loose,
           { query, mode: opts.mode as "word" | "substring", sensitive },
+          keep,
+          slot?.text,
+          rec.size,
         );
         hits = matchedFile.hits;
+        count = matchedFile.total;
         excludedByBoundary = matchedFile.excludedByBoundary;
-        longLineRefusals.push(...matchedFile.refusals);
+        appendAll(longLineRefusals, matchedFile.refusals);
         if (matchedFile.unreadable) unreadablePaths.push(rec.path);
       }
-    if (hits.length > 0) {
+    if (count > 0) {
       filesMatched.add(rec.path);
-      all.push(...hits);
+      totals.set(rec.path, count);
+      totalHits += count;
+      appendAll(all, hits);
     } else if (excludedByBoundary) {
       excluded++;
     }
-      if (resultLimitExceeded || all.length > opts.limit) {
+      if (resultLimitExceeded || totalHits > opts.limit) {
         resultLimitExceeded = true;
         break;
       }
@@ -881,8 +991,8 @@ export async function search(
     if (regexExecutor !== undefined) await regexExecutor.close();
   }
 
-  const ranked = rank(all);
-  resultLimitExceeded ||= ranked.length > opts.limit;
+  const ranked = rank(all, totals);
+  resultLimitExceeded ||= totalHits > opts.limit;
   return withUnknown(graph, opts.pathFilter, {
     matches: ranked.slice(0, opts.limit),
     filesSearched: searched,
@@ -990,6 +1100,7 @@ export async function searchFile(
     });
   }
 
+  opts.gpu?.note("single-file search runs on the CPU");
   let hits: Match[];
   let excludedByBoundary = false;
   let regexTimedOut = false;
@@ -1013,7 +1124,7 @@ export async function searchFile(
       hits = scanned.hits;
       regexTimedOut = scanned.regexTimedOut;
       regexLinesTruncated = scanned.regexLinesTruncated;
-      longLineRefusals.push(...scanned.refusals);
+      appendAll(longLineRefusals, scanned.refusals);
       resultLimitExceeded = scanned.hitLimitReached;
     } finally {
       await executor.close();
@@ -1023,11 +1134,11 @@ export async function searchFile(
       query,
       mode: opts.mode as "word" | "substring",
       sensitive,
-    });
+    }, keepCap(opts.limit), undefined, fileStat.size);
     if (matchedFile.unreadable) unreadablePaths.push(rel);
     hits = matchedFile.hits;
     excludedByBoundary = matchedFile.excludedByBoundary;
-    longLineRefusals.push(...matchedFile.refusals);
+    appendAll(longLineRefusals, matchedFile.refusals);
   }
   const ranked = rank(hits);
   resultLimitExceeded ||= ranked.length > opts.limit;

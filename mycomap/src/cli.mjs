@@ -3,10 +3,12 @@
 import { parseArgs } from "node:util";
 import * as path from "node:path";
 import { CATEGORIES } from "./taxonomy.mjs";
-import { indexProject, loadIndex, checkStale, renderGraphMarkdown } from "./indexer.mjs";
-import { compactSearch, describeResults, formatCompactResults, DEFAULT_SEARCH_LIMIT, cleanPath } from "./compact-search.mjs";
+import { promises as fs } from "node:fs";
+import { indexProject, loadIndex, loadTarget, readManifest, slimTarget, HEAP_PER_JSON_BYTE, checkStale, renderGraphMarkdown } from "./indexer.mjs";
+import { GpuSession, resolveRuntime } from "./gpu-runtime.mjs";
+import { candidateReducer, compactSearch, describeResults, formatCompactResults, DEFAULT_SEARCH_LIMIT, cleanPath } from "./compact-search.mjs";
 import { refreshForSearch } from "./refresh.mjs";
-import { searchScope } from "./scope.mjs";
+import { matchesScope, searchScope } from "./scope.mjs";
 import { savedSettings } from "./cache.mjs";
 import { compareTargets } from "./planes.mjs";
 
@@ -47,6 +49,10 @@ const HELP = [
   "  --root <dir>        Project root directory (default: cwd)",
   "  --branch <name>     Search a specific branch, or restrict indexing to it",
   "  --worktree <substr> Search a specific other worktree, or restrict indexing to it",
+  "  --memory-budget <MiB> Soft memory budget (default 1024, min 64; env MYCOMAP_MEMORY_BUDGET)",
+  "  --block-size <MiB>  Work per block (default 1/32 of the budget; env MYCOMAP_BLOCK_SIZE)",
+  "  --gpu <auto|on|off> auto (default): use a GPU that passes its self-test, else CPU;",
+  "                      on: require a GPU; off: CPU only (env MYCOMAP_GPU)",
   "  --json              Output structured JSON",
   "  -h, --help          Show this help",
 ].join("\n");
@@ -75,6 +81,9 @@ export async function runCli(argv = process.argv.slice(2)) {
       deep: { type: "boolean", default: false },
       limit: { type: "string" },
       json: { type: "boolean", default: false },
+      gpu: { type: "string" },
+      "memory-budget": { type: "string" },
+      "block-size": { type: "string" },
       help: { type: "boolean", short: "h", default: false },
     },
   });
@@ -96,13 +105,33 @@ export async function runCli(argv = process.argv.slice(2)) {
     return 0;
   }
 
+  let runtime;
+  let gpu;
+  try {
+    runtime = resolveRuntime({ gpu: values.gpu, memoryBudget: values["memory-budget"], blockSize: values["block-size"] }, process.env, "MYCOMAP");
+    gpu = new GpuSession(runtime.gpu, { blockBytes: runtime.blockBytes });
+    if (runtime.gpu === "on") await gpu.init();
+  } catch (err) {
+    console.error("mycomap: " + cleanPath(err?.message || err));
+    return 1;
+  }
+  const budget = runtime.memoryBudgetBytes;
+  const batchBytes = runtime.blockBytes;
+  try {
+    return await dispatch(cmd, values, positionals, { runtime, gpu, budget, batchBytes });
+  } finally {
+    gpu.close();
+  }
+}
+
+async function dispatch(cmd, values, positionals, { runtime, gpu, budget, batchBytes }) {
   if (cmd === "index") {
     const dir = path.resolve(values.root || positionals[1] || ".");
     if ((values.branches && values["no-branches"]) || (values.worktrees && values["no-worktrees"])) {
       console.error("Conflicting index options: cannot enable and disable the same plane.");
       return 1;
     }
-    const indexOpts = { deep: values.deep };
+    const indexOpts = { deep: values.deep, memoryBudgetBytes: budget, batchBytes, batchFiles: runtime.blockFiles };
     if (values.branches || values["no-branches"]) indexOpts.branches = values.branches;
     if (values.worktrees || values["no-worktrees"]) indexOpts.worktrees = values.worktrees;
     if (values.branch !== undefined) indexOpts.branch = values.branch;
@@ -110,6 +139,7 @@ export async function runCli(argv = process.argv.slice(2)) {
     if (values.worktree !== undefined) indexOpts.worktree = values.worktree;
     else if (values.worktrees) indexOpts.worktree = null;
     const res = await indexProject(dir, indexOpts);
+    if (values.verbose) { gpu.note("indexing runs on the CPU"); console.error("memory: budget " + runtime.memoryBudgetMb + " MiB, block " + runtime.blockSizeMb + " MiB"); console.error(gpu.describe()); }
     if (values.json) {
       console.log(JSON.stringify(res.manifest, null, 2));
     } else {
@@ -124,18 +154,21 @@ export async function runCli(argv = process.argv.slice(2)) {
 
   if (cmd === "status") {
     const dir = path.resolve(values.root || positionals[1] || ".");
-    const loaded = await loadIndex(dir);
+    const loaded = await loadIndex(dir, { filter: () => false });
     if (!loaded) {
       console.error("No .mycomap index found at " + dir + ". Run: mycomap index " + dir);
       return 1;
     }
     if (values.json) {
       console.log(JSON.stringify(loaded.manifest, null, 2));
+      if (values.verbose) console.error(await gpu.statusLine());
     } else {
       console.log("Project: " + loaded.manifest.project + " · Indexed: " + loaded.manifest.indexedAt);
       for (const t of loaded.manifest.targets) {
         console.log("  [" + t.plane + "] " + t.name + " (" + (t.branch || "-") + " @ " + (t.commit || "-") + "): " + t.totalFiles + " files, " + t.totalEdges + " edges, drift=" + t.docDriftCount);
       }
+      console.log("memory: budget " + runtime.memoryBudgetMb + " MiB, block " + runtime.blockSizeMb + " MiB");
+      console.log(await gpu.statusLine());
     }
     return 0;
   }
@@ -203,7 +236,21 @@ export async function runCli(argv = process.argv.slice(2)) {
         noRefresh: values["no-refresh"],
         limit,
       });
-      const loaded = await refreshForSearch(dir, opts);
+      let jsonBytes = 0;
+      const manifest = await readManifest(dir);
+      for (const t of manifest?.targets || []) {
+        if (!matchesScope(t, opts)) continue;
+        jsonBytes += await fs.lstat(path.join(dir, ".mycomap", "targets", t.token, "index.json")).then((s) => s.size, () => 0);
+      }
+      const lowMemory = jsonBytes * HEAP_PER_JSON_BYTE > budget;
+      const gpuWanted = gpu.eligible(jsonBytes);
+      // Each target is loaded, filtered block by block, and released before the next.
+      const reduce = await candidateReducer(query, opts, gpuWanted ? gpu : null, jsonBytes, batchBytes, runtime.blockFiles);
+      const loaded = await refreshForSearch(dir, { ...opts, reduce, batchBytes, batchFiles: runtime.blockFiles });
+      if (values.verbose) {
+        console.error("memory: budget " + runtime.memoryBudgetMb + " MiB, block " + runtime.blockSizeMb + " MiB, one target at a time" + (lowMemory ? " (index exceeds budget)" : ""));
+        console.error(gpu.describe());
+      }
       if (!loaded) {
         console.error("No .mycomap index found at " + dir + ". Run: mycomap index " + dir);
         return 1;
@@ -237,18 +284,20 @@ export async function runCli(argv = process.argv.slice(2)) {
     const nameA = positionals[1];
     const nameB = positionals[2];
     const dir = path.resolve(values.root || positionals[3] || ".");
-    const loaded = await loadIndex(dir);
+    const loaded = await loadIndex(dir, { filter: () => false });
     if (!loaded) {
       console.error("No .mycomap index found at " + dir);
       return 1;
     }
-    const findTarget = (q) => loaded.targets.find((t) =>
+    const findTarget = (q) => loaded.manifest.targets.find((t) =>
       t.id === q || t.name === q || t.branch === q || (t.worktree && path.basename(t.worktree) === q)
     );
-    const tA = findTarget(nameA);
-    const tB = findTarget(nameB);
+    const mA = findTarget(nameA);
+    const mB = findTarget(nameB);
+    const tA = mA && mB ? await loadTarget(dir, mA) : null;
+    const tB = mA && mB ? await loadTarget(dir, mB) : null;
     if (!tA || !tB) {
-      console.error("Target not found. Available: " + loaded.targets.map((t) => t.id + " (" + t.name + ")").join(", "));
+      console.error("Target not found. Available: " + loaded.manifest.targets.map((t) => t.id + " (" + t.name + ")").join(", "));
       return 1;
     }
     const diff = compareTargets(tA, tB);
@@ -274,7 +323,8 @@ export async function runCli(argv = process.argv.slice(2)) {
 
   if (cmd === "graph") {
     const dir = path.resolve(values.root || positionals[1] || ".");
-    const loaded = await loadIndex(dir);
+    let seen = 0;
+    const loaded = await loadIndex(dir, { reduce: (t) => (seen++ === 0 || t.plane === "X" ? t : slimTarget(t)) });
     if (!loaded) {
       console.error("No .mycomap index found at " + dir);
       return 1;

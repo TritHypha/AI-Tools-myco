@@ -55,6 +55,9 @@ export interface StoredIndex {
   files: StoredFile[];
 }
 
+// Pure ASCII is always in NFC form.
+const ASCII_ONLY = /^[\x00-\x7f]*$/;
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -189,7 +192,7 @@ export function validateStoredIndex(
         || entry[0].length === 0
         || entry[0].length > MAX_INDEX_TERM_LENGTH
         || entry[0].includes("\0")
-        || entry[0].normalize("NFC") !== entry[0]
+        || (!ASCII_ONLY.test(entry[0]) && entry[0].normalize("NFC") !== entry[0])
         || typeof entry[1] !== "number"
         || !Number.isSafeInteger(entry[1])
         || entry[1] <= 0

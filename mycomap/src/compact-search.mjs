@@ -3,6 +3,7 @@ import * as path from "node:path";
 import { expandSynonyms } from "./taxonomy.mjs";
 import { archiveDirFor } from "./classifier.mjs";
 import { matchesScope } from "./scope.mjs";
+import { makeFilter } from "./gpu-runtime.mjs";
 import { cleanText, describeHit } from "./describe.mjs";
 import { isCachePath, secretSkipReason, SKIP_DIRS, toPosix } from "./security.mjs";
 
@@ -155,7 +156,7 @@ function secondaryKind(file, f) {
   return null;
 }
 
-export function compactSearch(loaded, query, opts = {}) {
+function queryPlan(query, opts) {
   const q = String(query || "").trim();
   const rawTerms = [...new Set(q.toLowerCase().split(/[\s,]+/).map((s) => s.trim()).filter(Boolean))];
   const qNorm = normalize(q);
@@ -190,6 +191,80 @@ export function compactSearch(loaded, query, opts = {}) {
   const synonymPattern = synonyms.size
     ? new RegExp([...synonyms.keys()].filter((t) => t.length > 2).map(escapeRegex).join("|"))
     : null;
+  return { q, rawTerms, qNorm, words, synonyms, probes, probePattern, synonymGlobal, synonymPattern };
+}
+
+function probeText(file) {
+  let text = file.path;
+  for (const sym of file.symbols || []) text += "\n" + (sym.name || "");
+  for (const h of file.headings || []) text += "\n" + (h.text || "");
+  for (const e of file.evidence || []) text += "\n" + (e.signal || "");
+  return text + "\n" + (file.primaryCategory || "") + " " + (file.secondaryCategories || []).join(" ");
+}
+
+function passesProbe(file, probePattern, synonymGlobal) {
+        const original = probeText(file);
+        const text = original.toLowerCase();
+        if (!probePattern || !probePattern.test(text)) {
+          if (!synonymGlobal) return false;
+          synonymGlobal.lastIndex = 0;
+          let found = false;
+          let match;
+          while ((match = synonymGlobal.exec(text)) !== null) {
+            const start = match.index;
+            const end = start + match[0].length;
+            const before = original[start - 1] || "";
+            const after = original[end] || "";
+            const left = !before || !/[a-z0-9]/i.test(before) ||
+              (/[a-z]/.test(before) && /[A-Z]/.test(original[start]));
+            const right = !after || !/[a-z0-9]/i.test(after) ||
+              (/[a-z]/.test(original[end - 1]) && /[A-Z]/.test(after));
+            if (left && right) { found = true; break; }
+          }
+          if (!found) return false;
+        }
+  return true;
+}
+
+/**
+ * Build a per-target reducer that keeps only files which can match the query.
+ * compactSearch gives identical results on the reduced targets.
+ */
+export async function candidateReducer(query, opts = {}, gpu = null, estimatedBytes = 0, batchBytes = 16 * 1024 * 1024, batchFiles = 2048) {
+  const { rawTerms, probes, probePattern, synonymGlobal } = queryPlan(query, opts);
+  let useGpu = false;
+  if (gpu) useGpu = rawTerms.length && probes.length ? await gpu.prepare(makeFilter(probes, false), estimatedBytes) : (gpu.note("query has no literal terms; CPU filtering"), false);
+  return async (target) => {
+    if (!rawTerms.length || !Array.isArray(target.files)) return target;
+    const files = target.files.filter((f) => f && typeof f.path === "string");
+    const kept = [];
+    for (let i = 0; i < files.length;) {
+      let j = i;
+      let mask = null;
+      if (useGpu) {
+        const recs = [];
+        let bytes = 0;
+        while (j < files.length && j - i < batchFiles && (j === i || bytes < batchBytes)) {
+          const b = Buffer.from(probeText(files[j++]).toLowerCase(), "utf8");
+          recs.push(b);
+          bytes += b.length;
+        }
+        mask = await gpu.scan(recs);
+        if (!mask) useGpu = false;
+      } else j = Math.min(files.length, i + batchFiles);
+      for (let k = i; k < j; k++) {
+        if (mask && !mask[k - i]) continue;
+        if (passesProbe(files[k], probePattern, synonymGlobal)) kept.push(files[k]);
+      }
+      i = j;
+    }
+    return { ...target, files: kept };
+  };
+}
+
+export function compactSearch(loaded, query, opts = {}) {
+  const { q, rawTerms, qNorm, words, synonyms, probePattern, synonymGlobal, synonymPattern } = queryPlan(query, opts);
+
   const includeArchives = Boolean(opts.includeArchives || opts.status === "deprecated");
   const wantsTests = opts.status === "test" || opts.category === "test" || words.some((w) => ["test", "tests", "spec", "fixture", "fixtures"].includes(w));
   const wantsEvidence = words.some((w) => ["evidence", "receipt", "receipts", "snapshot", "snapshots", "log", "logs", "transcript", "transcripts", "results"].includes(w));
@@ -205,33 +280,7 @@ export function compactSearch(loaded, query, opts = {}) {
   for (const target of targets) {
     for (const file of target.files || []) {
       if (!file || typeof file.path !== "string") continue;
-      if (rawTerms.length) {
-        let text = file.path;
-        for (const sym of file.symbols || []) text += "\n" + (sym.name || "");
-        for (const h of file.headings || []) text += "\n" + (h.text || "");
-        for (const e of file.evidence || []) text += "\n" + (e.signal || "");
-        text += "\n" + (file.primaryCategory || "") + " " + (file.secondaryCategories || []).join(" ");
-        const original = text;
-        text = text.toLowerCase();
-        if (!probePattern || !probePattern.test(text)) {
-          if (!synonymGlobal) continue;
-          synonymGlobal.lastIndex = 0;
-          let found = false;
-          let match;
-          while ((match = synonymGlobal.exec(text)) !== null) {
-            const start = match.index;
-            const end = start + match[0].length;
-            const before = original[start - 1] || "";
-            const after = original[end] || "";
-            const left = !before || !/[a-z0-9]/i.test(before) ||
-              (/[a-z]/.test(before) && /[A-Z]/.test(original[start]));
-            const right = !after || !/[a-z0-9]/i.test(after) ||
-              (/[a-z]/.test(original[end - 1]) && /[A-Z]/.test(after));
-            if (left && right) { found = true; break; }
-          }
-          if (!found) continue;
-        }
-      }
+      if (rawTerms.length && !passesProbe(file, probePattern, synonymGlobal)) continue;
       if (isExcludedFile(file.path)) continue;
       if (opts.category && file.primaryCategory !== opts.category && !(file.secondaryCategories || []).includes(opts.category)) continue;
       if (opts.status && file.status !== opts.status) continue;

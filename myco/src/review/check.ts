@@ -14,6 +14,7 @@
 // PASS, 1 any WARN, 2 any FAIL (or the review itself could not run).
 
 import { createHash } from "node:crypto";
+import { resolveRuntime } from "../gpu/runtime.ts";
 import { promises as fs } from "node:fs";
 import * as path from "node:path";
 import { MYCOMAP_CACHE_ERROR, assertNotMycomapCacheLocation, isMycomapCachePath, resolvesIntoMycomapCache } from "../util/mycomap-cache.ts";
@@ -248,7 +249,7 @@ export async function reviewRepo(rootIn: string, opts: ReviewOptions = {}): Prom
   };
 
   // 1. index present and loadable ------------------------------------------
-  const loaded = await loadGraphOutcome(root);
+  const loaded = await loadGraphOutcome(root, undefined, { budgetBytes: resolveRuntime().memoryBudgetBytes, countTerms: false });
   if (loaded.status === "ok") {
     add("index.present", "Index present and loadable", "PASS", `index loads: ${loaded.meta.fileCount} file(s), built ${new Date(loaded.meta.createdAt).toISOString()}`);
   } else if (loaded.status === "absent") {

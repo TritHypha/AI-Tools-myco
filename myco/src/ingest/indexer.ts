@@ -13,8 +13,9 @@ import * as path from "node:path";
 
 import { SearchGraph } from "../graph/model.ts";
 import type { UnknownMarker } from "../graph/model.ts";
-import { legacyMycomapCount, loadGraph, saveGraph } from "../graph/store.ts";
-import type { SaveOutcome } from "../graph/store.ts";
+import { blockOf, blockShardBudget, legacyMycomapCount, loadGraphOutcome, prepareGraph, saveGraph } from "../graph/store.ts";
+import type { LoadStatus, MemoryOptions, SaveOutcome } from "../graph/store.ts";
+import { STREAM_THRESHOLD_BYTES, readHead, textBlocks } from "../util/text-stream.ts";
 import { looksBinary } from "../util/binary.ts";
 import { assertNotMycomapCacheLocation, isMycomapCachePath } from "../util/mycomap-cache.ts";
 import { assertNotSecretLocation, isSecretPath } from "../util/secret-files.ts";
@@ -40,6 +41,10 @@ export interface IndexOptions {
   atCommit?: string;
   /** Withhold secret-looking terms from the stored index (default true; reported). */
   withholdSecrets?: boolean;
+  /** Opt in to disk-backed edges once the graph outgrows this budget. */
+  memory?: MemoryOptions;
+  /** Called once with the state of the index found on disk, before indexing. */
+  onPrior?: (status: LoadStatus) => void;
 }
 
 export interface IndexStats {
@@ -104,6 +109,7 @@ export async function buildIndex(
   opts: IndexOptions = DEFAULT_INDEX_OPTIONS,
 ): Promise<{
   graph: SearchGraph;
+  priorStatus: LoadStatus; // state of the index found on disk before this run
   stats: IndexStats;
   saved: SaveOutcome; // whether the cache actually persisted, and why not
   skippedLargePaths: string[];
@@ -117,8 +123,9 @@ export async function buildIndex(
 }> {
   await assertNotMycomapCacheLocation(root);
   await assertNotSecretLocation(root);
-  const prior = await loadGraph(root);
-  const graph = prior?.graph ?? new SearchGraph();
+  const prior = await loadGraphOutcome(root, undefined, opts.memory);
+  opts.onPrior?.(prior.status);
+  const graph = prior.status === "ok" ? prior.graph : opts.memory ? prepareGraph(new SearchGraph(), opts.memory) : new SearchGraph();
 
   const stats: IndexStats = {
     files: 0,
@@ -180,7 +187,22 @@ export async function buildIndex(
   const seen = new Set<string>();
   const projectCaches = projectCacheLocations();
 
-  for (const meta of metas) {
+  // Block-wise indexing: at each boundary new links go to disk and the
+  // finished block's walk records are released.
+  const block = blockOf(opts.memory);
+  let inBlock = 0, blockBytes = 0;
+  for (let mi = 0; mi < metas.length; mi++) {
+    const meta = metas[mi]!;
+    if (opts.memory) {
+      if (inBlock > 0 && (inBlock >= block.files || blockBytes >= block.bytes)) {
+        graph.diskStore()?.endBlock();
+        inBlock = 0; blockBytes = 0;
+      }
+      inBlock++;
+      const known = graph.fileByPath(meta.relPath);
+      if (!known || known.mtimeMs !== meta.mtimeMs || known.size !== meta.size) blockBytes += meta.size;
+      delete metas[mi];
+    }
     if (isMycomapCachePath(meta.relPath) || isSecretPath(meta.relPath) || isConfiguredProjectCache(path.join(root, meta.relPath), projectCaches)) continue;
     seen.add(meta.relPath);
     const existing = graph.fileByPath(meta.relPath);
@@ -240,8 +262,9 @@ export async function buildIndex(
     }
 
     let buf: Buffer;
+    const stream = !pinned && meta.size > STREAM_THRESHOLD_BYTES;
     try {
-      buf = pinned
+      buf = stream ? await readHead(meta.absPath) : pinned
         ? readPinnedBlob(root, blobByPath.get(meta.relPath) ?? "")
         : await fs.readFile(meta.absPath);
     } catch {
@@ -262,7 +285,18 @@ export async function buildIndex(
     const tokenizeReport = withhold
       ? { omittedOverlongTerms: 0, withheldSecretTerms: 0 }
       : { omittedOverlongTerms: 0 };
-    const counts = countTerms(buf.toString("utf8"), tokenizeReport);
+    let counts: Map<string, number>;
+    if (stream) {
+      counts = new Map();
+      try {
+        for await (const block of textBlocks(meta.absPath, ENGINE_TEXT_LIMIT)) countTerms(block.text, tokenizeReport, counts);
+      } catch {
+        unreadablePaths.push(meta.relPath);
+        continue;
+      }
+    } else {
+      counts = countTerms(buf.toString("utf8"), tokenizeReport);
+    }
     const withheld = tokenizeReport.withheldSecretTerms ?? 0;
     if (withheld > 0) {
       stats.withheldSecretTerms += withheld;
@@ -309,9 +343,12 @@ export async function buildIndex(
   // The save may decline (see saveGraph). Hand the outcome back rather than
   // discarding it: a cache that did not persist is a fact the caller must be
   // able to report, otherwise the next run repeats the work with no explanation.
-  const saved = await saveGraph(root, graph);
+  // A large, fully verified index with no changes is left as it is.
+  const disk = graph.diskStore();
+  const saved: SaveOutcome = disk && !disk.dirty && stats.removed === 0 && prior.status === "ok" ? { written: true } : await saveGraph(root, graph, disk ? blockShardBudget(opts.memory) : undefined);
   return {
     graph,
+    priorStatus: prior.status,
     stats,
     saved,
     skippedLargePaths,

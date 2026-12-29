@@ -25,12 +25,13 @@ export interface TokenizeReport {
 // Count every word-term in `text`. Case-folded so the index is case-insensitive
 // by construction; the original text is re-read at query time when we need to
 // show a line or honor a case-sensitive search, so nothing is lost here.
-export function countTerms(text: string, report?: TokenizeReport): TermCounts {
-  const counts: TermCounts = new Map();
+export function countTerms(text: string, report?: TokenizeReport, counts: TermCounts = new Map()): TermCounts {
   const re = wordScanner();
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) !== null) {
     const term = foldCase(m[0]);
+    const known = counts.get(term);
+    if (known !== undefined) { counts.set(term, known + 1); continue; }
     if (term.length > MAX_INDEX_TERM_LENGTH) {
       if (report) report.omittedOverlongTerms += 1;
       continue;
@@ -44,7 +45,7 @@ export function countTerms(text: string, report?: TokenizeReport): TermCounts {
         continue; // never stored; the file is flagged for direct verification instead
       }
     }
-    counts.set(term, (counts.get(term) ?? 0) + 1);
+    counts.set(term, 1);
   }
   return counts;
 }
