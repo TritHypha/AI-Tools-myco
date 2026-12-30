@@ -1,0 +1,64 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { analyze,createRun,cache,history,sample,compare } from "../src/core.mjs";
+import { diagnose } from "../src/diagnose.mjs";
+import { alertFor } from "../src/notify.mjs";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import os from "node:os";
+const tmp=fs.mkdtempSync(path.join(os.tmpdir(),"myco-tests-"));
+const cli=(...args)=>spawnSync(process.execPath,["bin/myco-diagnostics.mjs",...args],{encoding:"utf8",timeout:16000});
+const id="m.py:2:test";
+const trace={elapsed:1,case:"local",input_hash:"fixture",profiles:[{name:"worker.py",
+    inventory:{[id]:"s","m.py:5:never":"s"},calls:{[id]:[2,0,110000000,105000000,80000000,0,4000000]},
+    period:1e8,curves:{[id]:[[0,60000000,3000000,1],[1,45000000,1000000,1]]}}]};
+test("wait alerts group adjacent bins, flag missing functions and detect unmatched inputs",()=>{
+ const run=analyze(createRun("demo","import"),[trace]);run.analysis=diagnose(run);
+ assert.equal(run.analysis.entries.length,1);
+ assert.equal(run.analysis.entries[0].wait,101);
+ assert.equal(run.analysis.missing.length,1);
+ assert.equal(run.functions[1].mean,null);
+ assert.match(alertFor(run),/worker waits/);
+ assert.equal(compare(run,run).matched,true);
+ assert.equal(compare(run,{...run,cases:[]}).matched,false);
+ assert.equal(diagnose(run,99).entries.length,0);
+});
+test("malformed counters and mixed builds fail explicitly",()=>{
+ assert.throws(()=>sample(createRun("x","run"),{elapsed:-1}));
+ assert.throws(()=>analyze(createRun("x","import"),[{...trace,archive:"other"}]));
+ assert.throws(()=>analyze(createRun("x","import"),[{profiles:[{calls:{[id]:[1]}}]}]));
+});
+test("sample records CPU per core, memory and throttle deltas",()=>{
+ const r=createRun("x","run");
+ sample(r,{elapsed:0,cpu_s:0,memory_mib:1,throttles:3});
+ sample(r,{elapsed:1,cpu_s:2,memory_mib:4,throttles:5});
+ assert.equal(r.peak,4);assert.equal(r.samples[1].cpu,200);assert.equal(diagnose(r).counters.throttles,2);
+});
+test("live Python receipt includes handled exceptions, unmeasured names, a wait and no values",()=>{
+ fs.copyFileSync("examples/demo.py",path.join(tmp,"x.py"));
+ const result=cli("profile",tmp,"--label","</script><b>","--","x.py");
+ assert.equal(result.status,0,result.stderr);
+ const run=JSON.parse(cli("status",tmp,"--json").stdout);
+ assert.ok(run.samples.length>=2);assert.ok(run.peak>0);
+ assert.equal(run.functions.find(r=>r.fn.endsWith(".batch")).calls,80);
+ assert.ok(run.analysis.entries.some(e=>e.fn.endsWith(".compute")));
+ assert.ok(run.issues.some(e=>e.type==="ValueError"));
+ assert.ok(!fs.readFileSync(path.join(tmp,".myco-diagnostics/report.html"),"utf8").includes("</script><b>"));
+ assert.equal(history(cache(tmp)).length,1);
+});
+test("command failure is reported and argument values are absent from cache",()=>{
+ const result=cli("run",tmp,"--",process.execPath,"-e","process.exit(7)","private-placeholder");
+ assert.equal(result.status,7);
+ const saved=cli("status",tmp,"--json").stdout;
+ assert.equal(JSON.parse(saved).state,"failed");
+ assert.ok(!saved.includes("private-placeholder"));
+});
+test("stream validates termination and preserves numeric samples only",()=>{
+ for (const ok of [true,false]){
+   const res=spawnSync(process.execPath,["bin/myco-diagnostics.mjs","stream",tmp],{encoding:"utf8",input:
+     '{"event":"sample","elapsed":0,"memory_mib":1,"answer":"private"}\n'+(ok?'{"event":"complete"}\n':'')});
+   assert.equal(res.status,ok?0:2);
+   assert.ok(!cli("status",tmp,"--json").stdout.includes('"private"'));
+ }
+});

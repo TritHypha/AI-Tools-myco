@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Myco · Engineering workbench</title>
+<style>
+*{box-sizing:border-box} :root{--ink:#143239;--dark:#102b32;--text:#526a70;--teal:#00796a;--line:#dbe5e4;--bg:#f3f6f6;--hot:#a8491c;--accent:#68ddbe}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+aside{background:var(--dark);position:fixed;left:0;top:0;bottom:0;width:216px;color:white;padding:21px 14px;display:flex;flex-direction:column;overflow:auto}
+.logo{font-size:22px;font-weight:700;display:flex;align-items:center;gap:10px;padding:0 10px 24px;letter-spacing:-.6px}.logo svg{width:33px;height:33px}
+.sidebarlabel,.eyebrow{text-transform:uppercase;font-size:10.5px;letter-spacing:1.4px;font-weight:750}.sidebarlabel{color:#93b0b4;margin:20px 12px 9px}.eyebrow{color:#55747a}
+nav{display:grid;gap:4px}nav button,nav a{display:flex;align-items:center;gap:10px;font-size:13.5px;color:#ccdedf;text-decoration:none;background:none;border:0;padding:11px 12px;border-radius:7px;text-align:left;font-weight:500}
+nav button:hover,nav a:hover{background:#203d43;color:white}nav .active{color:#9cf5d9;background:#214c50;font-weight:650}.ic{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;flex:none}
+.foot{margin-top:auto;padding:25px 12px 0;color:#aac4c5;font-size:12px}.dot{border-radius:50%;background:#58d8af;width:8px;height:8px;display:inline-block;margin-right:7px}.subtle,small{color:var(--text);font-size:12.5px}
+main{margin-left:216px}header{border-bottom:1px solid var(--line);background:white;padding:14px 3vw;display:flex;align-items:center;justify-content:space-between;gap:14px}.crumb{color:#527276;display:flex;align-items:center;gap:12px}.crumb b{color:var(--ink)}#app{padding:27px 3vw 48px;max-width:1770px;margin:auto}
+h1,h2,h3,p{margin:0}h1{font-size:28px;line-height:1.25;letter-spacing:-.8px;margin:3px 0 6px}h2{font-size:16px;letter-spacing:-.25px;font-weight:680}h3{font-size:14px}p{color:var(--text)}.lead{max-width:800px}.row{display:flex;align-items:center;flex-wrap:wrap;gap:10px}.spread{justify-content:space-between}.stack{display:grid;gap:16px}
+button,select,input{font:inherit;color:inherit;cursor:pointer}button{border:none}.control,select,input{font-size:13px;font-weight:500;background:white;border:1px solid #ccdad9;border-radius:7px;padding:9px 12px;max-width:100%}input{cursor:text}select{max-width:min(100%,360px)}.control:hover{background:#eaf4f2}.primary{background:var(--teal);border:1px solid var(--teal);color:white}.primary:hover{background:#006456}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #439fce;outline-offset:2px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:22px 0 16px}
+.panel,.stat{background:white;border-radius:12px;border:1px solid var(--line);min-width:0}.panel{margin:16px 0;overflow:hidden}.stat,.pad{padding:18px 20px}.value{font-size:clamp(22px,2.15vw,34px);font-weight:620;line-height:1.35;letter-spacing:-.9px;margin:4px 0}.strong{font-weight:660}.tag{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:6px;background:#e6f6ef;color:#116b54;font-weight:610;font-size:12px}.warn{background:#fff0df;color:#92400f}.grey{background:#edf2f4;color:#53646c}.pos{color:#007a65}.neg{color:#a64622}.cols{display:grid;grid-template-columns:minmax(0,1.8fr) minmax(300px,1fr);gap:16px}.cols .panel{margin:0}.title{padding:16px 20px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.title small{display:block;margin-top:2px}.grid{padding:2px 20px 20px}.legend{font-size:12px;color:var(--text)}.legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin:0 5px 0 10px}
+.chart{display:flex;align-items:stretch;height:166px;margin:14px 0 0 39px;position:relative}.axis{position:absolute;left:0;right:0;border-top:1px dashed #dbe3e4;pointer-events:none}.axis b{font-size:11px;font-weight:500;color:#64797d;position:absolute;right:calc(100% + 8px);top:-9px}.bar{position:relative;flex:1;max-width:54px;background:none;padding:0 2px;min-width:1px}.bar:hover,.bar.sel{background:#f0f5f3}.bar i{position:absolute;left:18%;width:64%;border-radius:3px;background:#148673}.bar i.down{background:#c27a44}.bar small{position:absolute;left:50%;transform:translateX(-50%);bottom:-22px;font-size:11px}.chartNote{margin-top:33px;font-size:12px;color:var(--text);min-height:18px}
+.line{border-top:1px solid #e8efef;padding:13px 20px}.line p{font-size:12.5px;margin-top:4px;overflow-wrap:anywhere}.link{background:none;color:var(--teal);font-weight:650;padding:0;text-align:left;font-size:13px}
+.scroll{overflow:auto;max-height:67vh}table{border-spacing:0;width:100%;font-size:13px;text-align:left;border-collapse:separate;white-space:nowrap}td,th{padding:11px 17px;border-top:1px solid #e8eeee;text-align:right}th{position:sticky;z-index:1;top:0;background:#f7fafa;color:#53696f;font-size:12px;font-weight:620}td:first-child,th:first-child,.left{text-align:left}tr:hover td{background:#f8fcfb}td.wrap{white-space:normal;min-width:235px;max-width:570px}.meter{width:100%;background:#e5ecee;height:7px;border-radius:6px;min-width:90px;display:flex;overflow:hidden}.meter i{background:var(--teal)}.meter .direct{background:#80b7cc}code{font:12px/1.55 Consolas,monospace;overflow-wrap:anywhere}.empty{padding:23px;color:var(--text)}.tools{padding:0 20px 14px}.tools input{flex:1;min-width:160px}dialog{border:1px solid var(--line);border-radius:14px;width:min(680px,96%);color:var(--ink);padding:24px;max-height:88vh}dialog::backdrop{background:#102b3277}dialog p,dialog h3{margin-top:12px}dialog .stats{grid-template-columns:1fr 1fr}#error{color:#80310b;background:#ffebcf;padding:10px 24px}
+@media(max-width:1100px){aside{width:178px;padding:18px 8px}main{margin-left:178px}.cols{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:730px){aside{position:static;width:auto;display:block;padding:12px}.logo{padding:0 6px 12px;font-size:18px}.logo svg{width:26px;height:26px}nav{display:flex;overflow:auto}nav button,nav a{flex:none;padding:8px 10px}main{margin:0}.foot,.sidebarlabel,.crumb span{display:none}header{padding:11px 14px}.stat{padding:12px}.stats{gap:8px;margin-top:14px}.value{font-size:22px}.title,.pad{padding:14px}#app{padding:16px 12px 28px}.chart{height:135px}.bar small{font-size:9px}.crumb{font-size:12px}.tools{padding:0 12px 12px}h1{font-size:24px}}
+.labfields{display:grid;gap:12px;padding:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,166px),1fr))}.labfields label{min-width:0;font-size:12px;font-weight:600;color:#536970}.labfields input,.labfields select{display:block;margin-top:6px;width:100%;min-width:0;max-width:100%;box-sizing:border-box}.reviewfields{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}.ideaGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:1px;background:#e1e9e8}.ideaGrid details{padding:14px;background:white;line-height:1.55;font-size:13px}summary{cursor:pointer;font-weight:600}#aiBrief{display:block;width:100%;box-sizing:border-box;margin:12px 0;min-height:230px;color:inherit;background:#f6f9fa;font-size:13px;line-height:1.55}.threshold{position:relative;background:#e3edeb;height:10px;border-radius:4px;margin:15px 0}.threshold span{display:block;height:100%;background:#137f72;border-radius:4px}.threshold i{position:absolute;top:-4px;height:18px;width:2px;background:#b7551a}#resultSim .value{font-size:clamp(16px,1.6vw,23px);overflow-wrap:anywhere}@media(max-width:730px){.reviewfields{grid-template-columns:minmax(0,1fr)}#ideasQuery{max-width:100%}}</style></head><body>
+<aside><div class="logo"><svg viewBox="0 0 36 36"><rect width="36" height="36" rx="10" fill="#66e0bd"/><path d="M8 26V10l10 10 10-10v16M18 20v7" fill="none" stroke="#10373b" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>Myco</div>
+<div class="sidebarlabel">Engineering</div><nav id="nav"></nav><div class="foot"><div><i class="dot"></i>Local workspace</div><div style="margin-top:6px">Diagnostics 0.2</div></div></aside>
+<main><header><div class="crumb"><b id="project">Myco</b><span>/</span><span>Engineering workbench</span></div><div class="row"><span id="stamp" class="subtle"></span><button id="refresh" class="control">Refresh</button></div></header>
+<section id="watch" style="margin:12px 0 18px;padding:12px 16px;border:1px solid #79859565;border-left:4px solid #798595;border-radius:8px">
+<strong id="watchNow" role="status">Checking local diagnostics…</strong>
+<details id="watchPast" hidden style="margin-top:6px"><summary id="watchSummary" role="alert" style="cursor:pointer"></summary>
+<ol id="watchList" style="line-height:1.7;max-height:230px;overflow:auto;overflow-wrap:anywhere"></ol></details>
+</section>
+<script>
+(()=>{
+ const id=x=>document.getElementById(x);
+ let last="",lastIssue="";
+ const describe=x=>new Date(x.at).toLocaleTimeString()+" · "+x.label+" · "+x.code+" · "+x.detail;
+ async function poll(){
+  try {
+   const res=await fetch("/alerts",{cache:"no-store",signal:AbortSignal.timeout(4000)});
+   if(!res.ok)throw Error();
+   const msg=await res.text();
+   if(msg!==last){
+    const {latest,issues,count}=JSON.parse(msg);
+    const severe=issues.some(x=>x.level==="error");
+    id("watchNow").textContent=latest?describe(latest):"No local build signals recorded";
+    id("watch").style.borderLeftColor=severe?"#e55747":count?"#d89b21":latest?.level==="pass"?"#2caa83":"#6099cb";
+    id("watchPast").hidden=!count;
+    if(count){
+     const headline=count+" recorded flags · "+describe(issues[0]);
+     if(headline!==lastIssue){
+      id("watchSummary").textContent=headline;
+      id("watchList").replaceChildren(...issues.map(x=>{const li=document.createElement("li");li.textContent=x.level+" · "+describe(x);return li;}));
+      if(issues[0].level==="error")id("watchPast").open=true;
+      lastIssue=headline;
+     }
+    }
+    last=msg;
+   }
+  }catch{
+   last="";
+   id("watchNow").textContent="Local alerts unavailable. Check the diagnostics service.";
+   id("watch").style.borderLeftColor="#e55747";
+  }finally{setTimeout(poll,1000);}
+ }
+ poll();
+})();
+</script>
+<div id="error" hidden role="alert"></div><div id="app" aria-live="polite">Reading local receipts…</div></main>
+<dialog id="detail"></dialog>
+<script>
+const $=id=>document.getElementById(id), app=$('app');
+const icons=['M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z','M12 3 2 20h20zM12 9v5m0 2v1','M8 4 2 12l6 8M16 4l6 8-6 8M14 2 10 22','M4 4v16h16M8 16V9m5 7V4m5 12v-5','M3 7h17l-5-5m6 15H4l5 5','M4 4h16v16H4zM4 10h16M10 10v10','M2 12h5l3-8 4 16 3-8h5'];
+/* local simulation */
+icons.push('M3 4h18M3 12h18M3 20h18M8 1v6m9 2v6M6 17v6');
+const pages=['Overview','Findings','Functions','Builds','Compare','Problems','Live monitor','Simulator'];
+const ico=i=>'<svg viewBox="0 0 24 24" class="ic"><path d="'+icons[i]+'"/></svg>';
+$('nav').innerHTML=pages.map((t,i)=>i===6?'<a href="/monitor">'+ico(i)+t+'</a>':'<button data-tab="'+i+'">'+ico(i)+t+'</button>').join('');
+const esc=x=>String(x??'').replace(/[<>&"']/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[c]));
+const num=(n,d=2)=>Number.isFinite(n)?n.toFixed(d):'—',tag=(x,k='')=>'<span class="tag '+k+'">'+esc(x)+'</span>';
+const opt=(v,t,s)=>'<option value="'+esc(v)+'" '+(String(v)===String(s)?'selected':'')+'>'+esc(t)+'</option>';
+const stat=(title,value,hint)=>'<div class="stat"><div class="eyebrow">'+esc(title)+'</div><div class="value">'+esc(value)+'</div><small>'+esc(hint)+'</small></div>';
+const title=(x,y='',extra='')=>'<div class="title"><div><h2>'+esc(x)+'</h2><small>'+esc(y)+'</small></div>'+extra+'</div>';
+const table=(columns,rows)=>'<div class="scroll"><table><thead><tr>'+columns.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map((c,i)=>'<td class="'+(i===0?'left':'')+'">'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table>'+(rows.length?'':'<p class="empty">No rows match this view.</p>')+'</div>';
+const btn=(text,attrs,klass='link')=>'<button class="'+klass+'" '+attrs+'>'+esc(text)+'</button>';
+const panel=s=>'<section class="panel">'+s+'</section>';
+const heading=(h,hint,extra='')=>'<div class="row spread"><div><h1>'+esc(h)+'</h1><p class="lead">'+esc(hint)+'</p></div>'+extra+'</div>';
+const fmtDate=x=>new Date(x).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+let assessment=null,assessedAt=0,checking=false;
+let index,project,tab=location.hash==='#problems'?5:location.hash==='#simulator'?7:0,chosen='',current,baseline,focus='',filter='',order='mean',query='',view='tasks',revision=0;
+const runs=()=>index.runs.filter(r=>r.state==='finished'&&r.functions);
+const name=s=>project?.labels?.[s]||s||'General';
+const pick=(id,selected)=>'<select aria-label="Choose '+id+'" id="'+id+'">'+runs().map(r=>opt(r.id,r.label+' · '+fmtDate(r.time),selected)).join('')+'</select>';
+function showDetail(html){const d=$('detail');d.innerHTML='<div class="row spread"><b>Evidence</b>'+btn('Close','id="close"','control')+'</div>'+html;$('close').onclick=()=>d.close();if(!d.open)d.showModal()}
+function err(e){$('error').hidden=false;$('error').textContent=String(e.message||e)}
+async function read(url){const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw Error('Unable to read '+url);return r.json()}
+async function reload(force=false){
+ const fresh=await read('/catalog');$('error').hidden=true;
+ $('stamp').textContent='Updated '+new Date().toLocaleTimeString();
+ const check=fresh.project?.requiresBenchmark&&(force||Date.now()-assessedAt>60000||index?.key!==fresh.key);
+ if(!force&&!check&&index?.key===fresh.key)return;
+ if(check&&!checking){
+  if(!index){index=fresh;project=fresh.project;$('project').textContent=project?.name||index.name;chosen=(runs().find(r=>r.mode==='import')||runs()[0])?.id;await render()}
+  checking=true;
+  try{assessment=await read('/audit');assessedAt=Date.now()}
+  catch{assessment={status:'incomplete',pending:['Could not read benchmark evidence'],failed:[]};assessedAt=Date.now()}
+  finally{checking=false}
+ }
+ index=fresh;project=fresh.project;$('project').textContent=project?.name||index.name;
+ if(!chosen||!runs().some(r=>r.id===chosen))chosen=(runs().find(r=>r.mode==='import')||runs()[0])?.id;
+ if(force||tab===0||tab===3||tab===5)await render()
+}
+function openBuild(b){
+ const list=(b.cases||[]).map(c=>[esc(name(c.slug)),esc(c.seed),num(c.previous,4),num(c.value,4),esc(c.source)]);
+ showDetail('<h1>Build '+b.build+'</h1><p>'+esc(b.issue)+'</p><p><code>'+esc(b.archive)+'</code></p><div class="stats">'+stat('Normal',(b.normal??'—')+' / 15','Generated cases')+stat('Forced stop',(b.fault??'—')+' / 15','Recovery and cleanup')+stat('Prior probe',num(b.ms?.[0],4),'Milliseconds')+stat('Current probe',num(b.ms?.[1],4),'Milliseconds')+'</div>'+table(['Task','Seed','Previous','Cost or reward','Evidence'],list))
+}
+function chart(builds){
+ const points=builds.filter(b=>b.passed&&b.build!==project?.reference&&b.same!==false&&Number.isFinite(b.saved));
+ if(!points.length)return '<div class="empty">No equivalent paired probes yet.</div>';
+ return '<div class="grid"><div class="chart">'+[100,50,0,-50,-100].map(t=>'<div class="axis" style="top:'+(50-t/2)+'%"><b>'+t+'%</b></div>').join('')+points.map((b,i)=>{
+ const v=Math.max(-100,Math.min(100,b.saved)),tooltip=b.build+' · '+name(b.family)+' · '+num(b.saved,2)+'% saved';
+ return '<button class="bar" data-build="'+b.build+'" title="'+esc(tooltip)+'" aria-label="'+esc(tooltip)+'"><i class="'+(v<0?'down':'')+'" style="top:'+(50-Math.max(v,0)/2)+'%;height:'+Math.max(.9,Math.abs(v)/2)+'%"></i><small>'+(i%Math.ceil(points.length/9)===0?b.build:'')+'</small></button>'
+ }).join('')+'</div><div class="chartNote" id="hover">Select a bar for its experiment and case results. Scale capped at ±100%.</div></div>'
+}
+function coverage(){
+ if(!project?.coverage)return '';
+ const list=view==='tasks'?Object.keys(project.coverage).map(s=>[name(s),[s]]):Object.entries(project.tracks);
+ return panel(title('Test coverage · Build '+project.base,'Changes are review signals. Direct calls are separate. Sub-tracks overlap.','<select id="scope" aria-label="Coverage scope">'+opt('tasks','Competition tasks',view)+opt('tracks','Sub-tracks',view)+'</select>')+table([view==='tasks'?'Task':'Sub-track','Tasks','Functions','Normal','Direct only','Unmeasured','Changes','Coverage'],list.map(([name0,slugs])=>{
+ const sum=k=>slugs.reduce((v,s)=>v+project.coverage[s][k],0),a=sum('normal'),b=sum('direct'),c=sum('missing'),n=a+b+c;
+ const grouped=slugs.map(s=>project.comparison?.[s]),ok=grouped.every(s=>s?.matched);
+ const change=ok?grouped.reduce((v,r)=>v+r.changes,0):null;
+ const row=runs().find(r=>r.slug===slugs[0]&&r.label===(project.profileLabels?.[r.slug]||project.base+' '+r.slug+'-solve'));
+ return [slugs.length===1&&row?btn(name0,'data-run="'+row.id+'"'):esc(name0),slugs.length,n,a,b,c?tag(c,'warn'):tag(0),ok?(change&&row&&slugs.length===1?btn(change+' ↗','data-issue="'+row.id+'"'):tag(change,change?'warn':'grey')):'—','<div class="meter"><i style="width:'+100*a/n+'%"></i><i class="direct" style="width:'+100*b/n+'%"></i></div>']
+ })))
+}
+
+
+let selectedProblem='',problemRows=[];
+function workerPanel(full=false){
+ const tasks=project?.problems;
+ if(!tasks?.length)return full?heading('Problems','Waiting for a project with task profiles. Use Functions to examine individual recordings.'):'';
+ const active=tasks.find(t=>t.slug===selectedProblem)||tasks[0];
+ problemRows=tasks.map(t=>({task:t.name,slug:t.slug,function:t.leader.fn,calls:t.leader.calls,mean_ms:t.leader.mean,prior_mean_ms:t.leader.prior,share_percent:t.leader.share,own_ms:t.leader.own,thread_ms:t.leader.cpu,estimated_wait_ms:t.leader.wait,worst_case:t.leader.worstCase,largest_total:t.topTotal[0].fn,measured:t.measured,worker_count:t.workerCount,direct_only:t.directOnly,signals:t.signals.length,receipt:t.run}));
+ const intro=full?heading('Where we’re still weak','Build '+project.base+' · Measured worker functions only. The arrow in a task row opens its full profile.',btn('Export ranking','data-export="problems"','control')):'';
+ const overview=panel(title(full?'Slowest measured worker function in each problem':'Where we’re still weak · Build '+project.base,'Sorted by mean own time. Share uses worker time within that task. Select a task to inspect the evidence.',full?'':btn('Full analysis','data-tab="5"'))+table(['Problem','Slowest worker function','Calls','Mean ms','Prior ms','Own %','Signals'],tasks.map(t=>{
+ const f=t.leader;
+ return [btn(t.name,'data-problem="'+esc(t.slug)+'"'),btn(f.fn+' ↗','data-run="'+esc(t.run)+'"'),f.calls,num(f.mean,3),num(f.prior,3),num(f.share,2),tag(t.signals.length,t.signals.length?'warn':'grey')]})));
+ if(!full)return overview;
+ const t=active,f=t.leader;
+ const profileLink=btn('All functions','data-run="'+esc(t.run)+'"','control');
+ const ranking=(text,set)=>panel(title(text,'Click a function to inspect its location and call history.')+table(['Function','Calls','Mean ms','Own ms','Own %','Thread ms','Wait ms','Prior mean ms'],set.map(r=>[btn(r.fn,'data-focus="'+esc(r.fn)+'" data-profile="'+esc(t.run)+'"'),r.calls,num(r.mean,4),num(r.own),num(r.share),num(r.cpu),num(r.wait),num(r.prior,4)])));
+ const detail='<div id="problemFocus" class="row spread" style="margin-top:24px"><h2>'+esc(t.name)+'</h2><div class="row tools">'+btn('Findings','data-issue="'+esc(t.run)+'"','control')+profileLink+btn('Download cases','data-export="cases"','control')+'</div></div>'+
+ '<div class="stats">'+stat('Workers measured',t.measured+' / '+t.workerCount,t.directOnly+' direct only · '+(t.workerCount-t.measured-t.directOnly)+' unmeasured')+
+ stat('Review ≥ 0.9 ms',t.review,'Own or inclusive, pooled or per case')+stat('Worker time',num(t.own/1000,2)+' s','Sum of own times')+stat('Supervisor',num(t.supervisor/1000,2)+' s','Separate from worker time')+'</div>'+
+ panel(title('Investigation · '+f.fn,f.file+':'+f.line+' · worst case '+f.worstCase+' · '+num(f.worstMean,3)+' ms mean')+
+ '<div class="line"><b>What to inspect</b><p>'+esc(t.cause)+'</p><b>Next controlled test</b><p>'+esc(t.next)+'</p><small>Profile '+esc(t.run)+' · '+esc(t.archive.slice(0,12))+'</small></div>')+
+ ((t.stages||[]).length?panel(title('Native solver breakdown','Separate diagnostic run in milliseconds. Only calls returning a solution are logged. Model assembly outside Model.solve is excluded.')+table(['Case','Columns','Rows','Engine','Transfer','Warm start','Run','Decode','Native %'],t.stages.map(q=>[esc(q.case),esc(q.columns),esc(q.rows),num(1000*q.engine,3),num(1000*q.transfer,3),num(1000*q.warm,3),num(1000*q.native,3),num(1000*q.decode,3),num(100*q.native/q.total,3)]))):'')+
+ ((t.profileWarnings||[]).length?panel(title('Counter quality','Estimated waits need independent confirmation.')+t.profileWarnings.map(s=>'<div class="line">'+esc(s)+'</div>').join('')):'')+
+ ranking('Highest mean own time',t.topMean)+ranking('Largest cumulative own time',t.topTotal)+
+ panel(title('Case log','Elapsed time includes the observer. Costs and rewards are measured separately from timing.')+table(['Case','Prior value','Value','Seconds','CPU s','Peak MiB','First save s','Saves','Events','Slowest function','Mean ms','Largest total'],t.cases.map(c=>[esc(c.name),num(c.prior,4),num(c.cost,4),num(c.elapsed,3),num(c.cpu,3),num(c.peak),num(c.firstSave,3),c.saved,c.events,esc(c.slowest),num(c.slowestMean,3),esc(c.cumulative)])))+
+ panel(title('Changes vs Build '+project.reference,t.matched?'Matched workload and instrumentation':'Baseline unavailable')+(t.signals.length?table(['Signal','Source','Before','After'],t.signals.map(c=>[esc(c.kind),esc(c.source),esc(c.old),esc(c.current)])):'<div class="line">No comparison signals recorded.</div>'))+
+ panel(title('Exception log','Classify handled events before drawing conclusions.')+(t.events.length?table(['Case','Class','Type','Source','Count'],t.events.map(c=>[esc(c.case),esc(c.classification),esc(c.type),esc(c.source),c.count])):'<div class="line">No exceptions recorded.</div>'))+
+ panel(title('Absent from normal dispatch',t.unmeasured.length+' worker functions including direct-only controls.')+'<div class="line">'+esc(t.unmeasured.join(' · ')||'All worker functions observed.')+'</div>');
+ selectedProblem=t.slug;
+ return intro+overview+detail
+}
+
+function integrity(){
+ if(!project?.requiresBenchmark)return '';
+ if(!assessment)return panel(title('Benchmark integrity','Checking the local files in a background worker…'));
+ const info=assessment?.integrity,verified=info&&!info.errors.length&&assessment.archive===project.builds.at(-1).archive;
+ const details=verified?info.warnings:[...(assessment?.failed||[]),...(assessment?.pending||[])];
+ return panel(title('Benchmark integrity',verified?info.files.toLocaleString()+' files verified · '+(info.history?.fresh??'—')+' fresh and '+(info.history?.reused??'—')+' reused scores in this series':'Incomplete or stale evidence. Review the audit before comparing scores.',btn('Verify again','data-audit="1"','control'))+
+ (info?table(['Panel','Complete','Previously used','Better','Tied','Worse'],Object.entries(info.counts).map(([key,x])=>[esc(key),x.complete+' / '+x.planned,x.reused,x.better,x.tied,x.worse?tag(x.worse,'warn'):0])):'')+
+ '<div class="line"><b>'+esc(verified?'Evidence checked':'Review required')+'</b> · '+esc(new Date(assessedAt).toLocaleTimeString())+
+ details.slice(0,5).map(s=>'<p>'+esc(s)+'</p>').join('')+'</div>')
+}
+function experiments(){
+ const tests=project?.experiments;
+ if(!tests?.length)return '';
+ return panel(title('Diagnostic experiments','Separate from the frozen score. Each row is an independent follow-up.')+table(['Experiment','Result','Interpretation'],tests.map(t=>[esc(t.name),esc(t.value),esc(t.detail)])))
+}
+function verification(){
+ const tests=project?.guards;
+ if(!tests?.length)return '';
+ const ok=tests.filter(x=>x.passed===true).length;
+ return panel(title('Regression tests · Build '+project.builds.at(-1).build,'These checks use saved test results. Missing evidence stays pending.',tag(ok+' / '+tests.length+' passed',ok===tests.length?'':'warn'))+
+ table(['Check','Result','Evidence'],tests.map(x=>[esc(x.name),x.passed===true?tag('Passed'):x.passed===false?tag('Failed','warn'):tag('Pending','grey'),esc(x.detail)])))
+}
+function reachability(){
+ const t=project?.triage;
+ if(!t)return '';
+ const v=t.totals;
+ return panel(title('Coverage follow-up · Build '+esc(t.build),v.solve+' reached by dispatch · '+v.direct+' by direct test only · '+v.missing+' still unmeasured across '+t.distinctMissing+' distinct function bodies. Original timings stay separate.',btn('Export evidence','data-export="reach"','control'))+table(['Task','Originally missing','New dispatch','Direct only','Still missing','Next step'],t.summary.map(r=>[
+ esc(name(r.task)),r.original,r.solve,r.direct,tag(r.missing,r.missing?'warn':'grey'),btn('Inspect '+r.original,'data-gaps="'+esc(r.task)+'"')
+ ])))
+}
+function gaps(task){
+ const rows=project.triage.rows.filter(r=>r.task===task).sort((a,b)=>(b.status==='missing')-(a.status==='missing')||a.fn.localeCompare(b.fn));
+ const open=rows.filter(r=>r.status==='missing').length;
+ showDetail('<h1>'+esc(name(task))+'</h1><p>Build '+esc(project.triage.build)+' · '+open+' still missing. Direct tests confirm execution only. Use a new workload to test normal selection.</p>'+(rows.length?table(['Function','Evidence','Location','Probe and calls'],rows.map(r=>[esc(r.fn),tag(r.status,r.status==='missing'?'warn':r.status==='direct'?'grey':''),esc(r.file)+' · '+r.line,r.evidence.map(e=>esc(e.id.split('/').at(-1))+' × '+e.count).join('<br>')||'Check caller and input conditions'])):'<p>No gaps in the original sample.</p>'))
+}
+function latestProfiles(){
+ const list=project?.evolutionProfiles;
+ if(!list?.length)return '';
+ return panel(title('Latest worker measurements · Build '+esc(project.evolution.at(-1).build),'Mean own time in ms, highest first. Open the function list for the complete trace. The reference build is '+esc(project.base)+'.')+table(['Task','Slowest function','Calls','Mean ms','Reference ms','Own %','Most total time','Events'],list.map(x=>[
+ esc(x.task),btn(x.slowest,'data-run="'+esc(x.receipt)+'"'),num(x.calls,0),num(x.mean,3),num(x.before,3),num(x.share,2),esc(x.cumulative),btn(String(x.signals),'data-issue="'+esc(x.receipt)+'"')
+ ])))
+}
+function evolution(all=false){
+ const list=project?.evolution;
+ if(!list?.length)return '';
+ const last=list.at(-1);
+ return panel(title('Offline experiments · through Build '+last.build,'Estimate '+num(last.score,9)+' · '+num(last.goalGap,9)+' to 1.03 · The matched audit below is a separate snapshot.',all?btn('Export CSV','data-export="evolution"','control'):btn('All experiments','data-tab="3"','control'))+
+ table(['Build','Estimate','Fresh','Matched time saved','Result','Change'],[...list].reverse().slice(0,all?list.length:3).map(r=>[r.build,num(r.score,9),r.fresh,r.same?num(r.saved,1)+'%':'Different output',esc(r.decision),'<div style="min-width:15em;max-width:38em;white-space:normal">'+esc(r.issue)+'</div>'])))
+}
+function overview(){
+ const b=project?.builds||[],last=b.at(-1),done=b.filter(r=>r.passed),latest=done.at(-1),r=runs().find(x=>x.mode==='import')||runs()[0];
+ const cmp=Object.values(project?.comparison||{}),total=cmp.filter(x=>x.matched).reduce((s,x)=>s+x.changes,0);
+ const reviews=(cmp.length?cmp.map(c=>runs().find(r=>r.id===c.profile)).filter(Boolean).sort((a,b)=>b.regressions-a.regressions||b.events-a.events):runs().filter(x=>x.mode==='import')).filter(x=>x.events||x.regressions).slice(0,3);
+ const body=heading('Engineering workbench',project?'Offline optimisation and verification · '+project.description:'Local performance and reliability evidence',btn('Inspect functions','data-tab="2"','control primary'));
+ const status=last?(last.failedChecks?tag(last.failedChecks+' failed check','warn'):last.verified?tag('Checks passed'):last.passed?tag('Review','warn'):tag('Running','grey')):'';
+ const data=latest?stat('Audited estimate',num(latest.score,7),'Build '+latest.build+' · '+latest.fresh+' fresh of 40')+stat('Audited series',last.build,last.failedChecks?'Regression detected':last.verified?'Recorded checks passed':last.passed?'Review findings':'Verification in progress')+stat('Normal checks',(last.normal??'—')+' / 15','Build '+last.build)+stat('Forced stops',(last.fault??'—')+' / 15','Recovery and cleanup'):stat('Local runs',index.runs.length,'Recent history')+stat('Measured',r?.measured??'—','Latest profile')+stat('Peak memory',num(r?.peak,1),'MiB, sampled')+stat('Exceptions',r?.events??'—','Reported events');
+ const history=runs().slice(0,12).map(q=>[btn(q.label,'data-run="'+q.id+'"'),esc(fmtDate(q.time)),num(q.elapsed,2),q.measured+' / '+q.functions,tag(q.events,q.events?'warn':'grey'),q.regressions||'—']);
+ return body+evolution()+latestProfiles()+'<div class="stats">'+data+'</div><div class="cols">'+panel(latest?title('Time saved by build','Paired operations with matching outputs. Positive is faster.','<div class="legend"><i style="background:#148673"></i>Faster<i style="background:#c27a44"></i>Slower</div>')+chart(b):title('Recent profiles')+table(['Run','Time','Seconds','Measured','Events','Changes'],history.slice(0,6)))+
+ panel(title('Review queue',cmp.length?total+' changes · '+cmp.filter(c=>c.matched).length+' matched tasks vs Build '+project.reference:'Warnings require classification',btn('Inspect',reviews[0]?'data-issue="'+reviews[0].id+'"':'data-tab="1"'))+(last?'<div class="line">'+status+' &nbsp; '+btn('Build '+last.build,'data-build="'+last.build+'"')+'<p>'+esc(project?.guards?.find(x=>x.passed===false)?.detail?project.guards.find(x=>x.passed===false).name+' · '+project.guards.find(x=>x.passed===false).detail:last.issue)+'</p></div>':'')+(reviews.map(q=>'<div class="line row spread">'+btn(q.label,'data-issue="'+q.id+'"')+tag(q.events+' events · '+q.regressions+' changes','warn')+'</div>').join('')||'<div class="line">No recent event records</div>'))+'</div>'+workerPanel()+reachability()+integrity()+coverage()+verification()+experiments()+(latest?panel(title('Run history','Open a receipt to review its functions')+table(['Profile','Recorded','Seconds','Measured','Events','Changes'],history)):'')
+}
+function builds(){
+ const rows=project?.builds;
+ if(!rows)return heading('Builds','No project build index supplied. Run comparisons are available under Compare.');
+ return heading('Build history','Scores use the project’s local estimator. Select a build for its case-by-case results.',btn('Export CSV','data-export="builds"','control'))+evolution(true)+panel(title('Verification ledger','Each row uses the archived result and independent replay records.')+table(['Build','Task','Score','Fresh cases','Normal','Stalls','Time saved','State'],[...rows].reverse().map(b=>[btn('Build '+b.build,'data-build="'+b.build+'"'),esc(name(b.family)),num(b.score,8),b.fresh??'—',b.normal??'—',b.fault??'—',b.same===false?'Different output':b.saved==null?'—':'<span class="'+(b.saved>=0?'pos':'neg')+'">'+num(b.saved,1)+'%</span>',b.failedChecks?tag('Failed check','warn'):b.verified?tag('Checks passed'):b.passed?tag('Check','warn'):tag('Running','grey')])))
+}
+function queue(){
+ const d=current.analysis||{entries:[],notices:[],flags:[],missing:[]},g=current.regressions;
+ const events=(g?.events||[]).map(e=>[esc(e.kind),esc(e.source),esc(e.old),esc(e.current)]);
+ return heading('Findings','A timing threshold is a reason to investigate. A caught exception can be an expected rejection.',pick('run',chosen))+
+ '<div class="stats">'+stat('Recorded events',current.issues.length,'Grouped exception sites')+stat('Wait episodes',d.entries.length,'Includes supervisors')+stat('Review triggers',d.flags.length,'Measured functions')+stat('Unmeasured',d.missing.length,current.coverage?'Against inventory':'Partial inventory')+'</div>'+
+ panel(title('Recurrence checks',g?.matched?'Matched input, mode, budget and runtime image':'No comparable baseline for this capture.',g?.matched?btn('Compare','data-match="'+esc(g.baseline)+'"'):'')+(events.length?table(['Signal','Source','Before','After'],events):'<div class="line">'+(g?.matched?'No new regression signals in this comparison.':'Choose another run or import a comparable receipt.')+'</div>'))+
+ panel(title('Exception evidence','Observer defects and handled events have different follow-up checks.')+table(['Case','Class','Type','Source','Count','Next check'],(current.evidence?.issues||current.issues).map(e=>[esc(e.case),esc(e.classification||e.kind||'Unknown'),esc(e.type),esc(e.source),e.count,esc(e.next)])))+
+ (current.evidence?.sources?.length?panel(title('Measurement quality','Sampled process memory and the largest child process high-water mark measure different things. Fewer than five memory readings are marked sparse.')+table(['Case','Memory samples','Sampled MiB','Child peak MiB','Review'],current.evidence.sources.map(c=>[esc(c.name),c.obs,num(c.peak),num(c.child),esc(c.notes.join(' · ')||'—')]))):'')+verification()+
+ panel(title('Function review','Select a function for timing, source location and next checks')+table(['Function','Own ms','Wait ms','Reasons'],d.flags.map(f=>[btn(f.fn,'data-fn="'+esc(f.fn)+'"'),num(f.own),num(f.wait),esc(f.why.join(' · '))])))+
+ panel(title('Observer notes')+d.notices.map(n=>'<div class="line">'+esc(n)+'</div>').join(''))
+}
+const states=['Open','Investigating','Expected','Fix proposed','Retest needed'];
+const keyFor=f=>'myco:triage:'+JSON.stringify([index.name,current.id,current.slug,f.section,f.fn,f.hash]);
+function triage(f){
+ try{const t=JSON.parse(localStorage.getItem(keyFor(f)));if(states.includes(t?.state))return t}catch{}
+ return {state:'Open',note:''};
+}
+function showFunction(fn){
+ const f=current.functions.find(x=>x.fn===fn),a=current.analysis?.flags?.find(x=>x.fn===fn);
+ if(!f)return;
+ const e=current.analysis?.entries?.filter(x=>x.fn===fn)||[];
+ showDetail('<h2>'+esc(fn)+'</h2><code>'+esc(f.file)+':'+f.line+' · '+esc(f.section)+'</code><div class="stats">'+stat('Calls',f.calls,f.cases+' cases')+stat('Mean ms',num(f.mean,5),'Own time per call')+stat('Total ms',num(f.own),num(f.share)+'% of section')+stat('Inclusive ms',num(f.inclusive,4),'Per call, includes children')+'</div><p>'+esc(f.triggers.join(' · ')||'No timing flags')+'</p><p>'+esc(a?.advice||(f.calls?'Inspect matched profiles before changing this function.':'Check eligibility, fallback and direct-call controls.'))+'</p><h3>Worst case</h3><p>'+esc(f.worstCase||'Unmeasured')+' · '+num(f.worstMean,4)+' ms mean</p><h3>Wait episodes</h3>'+table(['Case','Start s','End s','CPU ms','Wait ms'],e.map(x=>[esc(x.case),num(x.start),num(x.end),num(x.cpu),num(x.wait)]))+'<p>Source fingerprint</p><code>'+esc(f.hash||'Unavailable')+'</code>')
+ const t=triage(f);
+ $('detail').insertAdjacentHTML('beforeend','<h3>Review notes</h3><p>Saved in this browser for this receipt only. A new measurement starts open.</p><div class="row tools"><select aria-label="Review status" id="state">'+states.map(s=>opt(s,s,t.state)).join('')+'</select><input id="note" maxlength="400" aria-label="Review note" placeholder="Evidence or next check" value="'+esc(t.note)+'">'+btn('Save note','id="saveNote"','control primary')+'<span id="saved" role="status"></span></div>');
+ $('saveNote').onclick=()=>{try{
+   localStorage.setItem(keyFor(f),JSON.stringify({state:$('state').value,note:$('note').value}));
+   $('saved').textContent='Saved';if(tab===2)listRows()
+ }catch{$('saved').textContent='Storage unavailable'}}
+
+}
+function listRows(){
+ const rows=current.functions.filter(x=>(!query||[x.fn,x.file,x.section].join(' ').toLowerCase().includes(query.toLowerCase()))&&(!filter||filter==='unmeasured'&&!x.calls||filter==='critical'&&Math.max(x.mean,x.inclusive,x.worstMean,x.worstInclusive)>=.9||filter==='pending'&&['Investigating','Fix proposed','Retest needed'].includes(triage(x).state)||filter===x.section));
+ rows.sort((a,b)=>(b[order]??-1)-(a[order]??-1));
+ $('count').textContent=rows.length+' of '+current.functions.length;
+ $('list').innerHTML=table(['Function','Calls','Mean ms','Own %','Own ms','Inclusive ms','Wait ms','Review','Location'],rows.map(f=>[btn(f.fn,'data-fn="'+esc(f.fn)+'"'),f.calls||tag('Unmeasured','grey'),num(f.mean,5),num(f.share),num(f.own),num(f.inclusive,4),num(f.wait),esc(triage(f).state),'<code>'+esc(f.file)+':'+f.line+'</code>']))
+}
+function functions(){
+ return heading('Function explorer','Own time excludes child calls. Select a function for its evidence.',pick('run',chosen))+panel(title('Profile · '+current.label,'','<span id="count" class="subtle"></span>')+'<div class="row tools"><input id="search" type="search" value="'+esc(query)+'" placeholder="Filter functions or files" aria-label="Search functions"><select id="filter" aria-label="Filter functions">'+[['','All functions'],['critical','≥ 0.9 ms'],['worker','Workers'],['supervisor','Supervisor'],['unmeasured','Unmeasured'],['pending','Follow up']].map(x=>opt(...x,filter)).join('')+'</select><select id="order" aria-label="Sort functions">'+[['mean','Worst mean'],['own','Total time'],['calls','Calls'],['wait','Wait time'],['inclusive','Inclusive time']].map(x=>opt(...x,order)).join('')+'</select>'+btn('Export CSV','data-export="functions"','control')+'</div><div id="list"></div>')
+}
+async function compare(){
+ const other=runs().filter(r=>r.id!==chosen);
+ if(!other.length)return heading('Compare','Two completed profiles are required.');
+ if(!baseline||!other.some(x=>x.id===baseline))baseline=other.find(q=>current.workload&&q.workload===current.workload)?.id||other.find(q=>q.slug===current.slug)?.id||other[0].id;
+ const a=(await read('/data/'+baseline)).run,b=current,ok=a.workload&&a.workload===b.workload&&a.slug===b.slug;
+ const by=new Map(a.functions.map(f=>[f.section+f.fn,f])),rows=b.functions.map(f=>{
+  const old=by.get(f.section+f.fn),delta=f.calls&&old?.calls?f.mean-old.mean:null;
+  return {f,old,delta}
+ }).sort((x,y)=>Math.abs(y.delta??0)-Math.abs(x.delta??0));
+ return heading('Compare profiles','Differences in inputs, limits or instrumentation invalidate a direct performance comparison.')+panel(title('Baseline and candidate','Choose two distinct measurements.',ok?tag('Matched workload'):tag('Exploratory only','warn'))+'<div class="tools row">Baseline '+pick('baseline',baseline)+' Candidate '+pick('run',chosen)+'</div>')+
+ '<div class="stats">'+stat('Before',num(a.elapsed,3)+' s','Elapsed')+stat('After',num(b.elapsed,3)+' s','Elapsed')+stat('Peak before',num(a.peak),'MiB sampled')+stat('Peak after',num(b.peak),'MiB sampled')+'</div>'+
+ (ok?panel(title('Case outcomes','Check every cost or reward. A positive change can be good or bad depending on the task.')+table(['Case','Before','After','Change','Saved before','Saved after'],b.cases.map((c,i)=>[esc(c.name),num(a.cases[i]?.cost,4),num(c.cost,4),Number.isFinite(a.cases[i]?.cost)&&Number.isFinite(c.cost)?num(c.cost-a.cases[i].cost,4):'—',a.cases[i]?.saved??'—',c.saved]))):'')+
+ panel(title('Mean own time','Positive delta means slower. Missing measurements stay blank.')+table(['Function','Before ms','After ms','Delta ms','Prior calls','Current calls'],rows.map(({f,old,delta})=>[btn(f.fn,'data-fn="'+esc(f.fn)+'"'),num(old?.mean,4),num(f.mean,4),'<span class="'+(delta>0?'neg':'pos')+'">'+num(delta,4)+'</span>',old?.calls??'—',f.calls])))
+}
+async function render(){
+ const seq=++revision;
+ for(const b of $('nav').querySelectorAll('button'))b.classList.toggle('active',+b.dataset.tab===tab);
+ if(tab!==0&&tab!==3&&tab!==5&&tab!==7){
+  if(!chosen){app.innerHTML=heading(pages[tab],'Waiting for a completed profile. Use the live monitor during capture.');return}
+  const data=await read('/data/'+chosen);if(seq!==revision)return;current=data.run
+ }
+ const html=await [overview,queue,functions,builds,compare,()=>workerPanel(true),null,simulation][tab]();
+ if(seq!==revision)return;app.innerHTML=html;
+ if(tab===7)initSimulator();
+ if(tab===2)listRows();
+ for(const b of app.querySelectorAll('.bar'))b.onfocus=b.onmouseenter=()=>{$('hover').textContent=b.title}
+}
+function download(rows){
+ const cell=x=>{let s=String(x??'');if(/^\s*[=+@-]/.test(s)&&typeof x!=='number')s="'"+s;return '"'+s.replaceAll('"','""')+'"'};
+ const keys=Object.keys(rows[0]).filter(k=>typeof rows[0][k]!=='object'||rows[0][k]==null);
+ const csv=[keys,...rows.map(r=>keys.map(k=>r[k]))].map(row=>row.map(cell).join(',')).join('\r\n');
+ const url=URL.createObjectURL(new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download='myco-'+pages[tab].toLowerCase()+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000)
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.gaps){gaps(d.gaps);return}
+ if(d.export==='reach'){download(project.triage.rows.map(r=>({...r,evidence:r.evidence.map(e=>e.id+' x '+e.count+' '+e.receipt).join(' | ')})));return}
+ if(d.export==='evolution'){download(project.evolution);return}
+ if(d.problem){selectedProblem=d.problem;tab=5;render().then(()=>$('problemFocus')?.scrollIntoView({block:'start'})).catch(err);return}
+ if(d.focus){chosen=d.profile;tab=2;query=d.focus;filter='';render().then(()=>showFunction(d.focus)).catch(err);return}
+ if(d.export==='problems'){download(problemRows);return}
+ if(d.export==='cases'){download(project.problems.find(x=>x.slug===selectedProblem).cases);return}
+ if(d.audit){reload(true).catch(err);return}
+ if(d.tab!=null){tab=+d.tab;render().catch(err)}
+ if(d.build)openBuild(project.builds.find(x=>x.build===+d.build));
+ if(d.issue||d.run){tab=d.issue?1:2;chosen=d.issue||d.run;query=filter='';render().catch(err)}
+ if(d.fn)showFunction(d.fn);
+ if(d.match){baseline=d.match;tab=4;render().catch(err)}
+ if(d.export)download(d.export==='builds'?project.builds:current.functions.map(f=>({...f,...triage(f)})));
+});
+document.addEventListener('change',e=>{
+ const k=e.target.id,v=e.target.value;
+ if(k==='run'){chosen=v;query=filter=''}else if(k==='baseline')baseline=v;else if(k==='scope')view=v;
+ else if(k==='filter'){filter=v;listRows();return}else if(k==='order'){order=v;listRows();return}else return;
+ render().catch(err)
+});
+document.addEventListener('input',e=>{if(e.target.id==='search'){query=e.target.value;listRows()}});
+$('refresh').onclick=()=>reload(true).catch(err);
+reload(true).catch(err);setInterval(()=>{if(!document.hidden&&!$('detail').open)reload().catch(err)},5000);
+</script></body></html>

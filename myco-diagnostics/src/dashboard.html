@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Myco Diagnostics</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f5;color:#1b3238;font:14px system-ui,sans-serif;font-variant-numeric:tabular-nums}header{background:#102b32;color:white}
+main,.bar{width:min(1380px,94%);margin:auto;padding:22px 0}.bar,.line,.tools{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}.bar{padding:17px 0}.brand{font-size:19px;letter-spacing:-.5px;font-weight:650}.brand b{color:#70ddc0;margin-right:9px}.quiet,small{color:#576f75}small{display:block;margin-top:4px}.eyebrow,.cap{text-transform:uppercase;font-size:11px;letter-spacing:1.3px;font-weight:700}.eyebrow{color:#93d4c6}.cap{color:#547074}h1{margin:6px 0 12px;font-size:26px;letter-spacing:-.7px}h2{margin:0;font-size:16px}section,.tile{background:white;border:1px solid #d8e2e3;border-radius:12px;padding:18px}section{margin:14px 0}.tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-top:15px}.number{font-size:25px;font-weight:620;letter-spacing:-.6px;margin-top:6px}.badge{font-size:12px;background:#dcf5ec;color:#075949;border-radius:24px;padding:6px 11px;font-weight:650}.alert{background:#fff1de;color:#934300}.danger{color:#b34321}.tools{justify-content:flex-start}select,input,button{max-width:100%;font:inherit;color:inherit;background:white;border:1px solid #c8d6d9;padding:7px 10px;border-radius:7px}button{cursor:pointer}#pick{color:#1b3238}.legend{display:flex;gap:18px;font-size:13px;font-weight:600;flex-wrap:wrap}.wait{color:#b6451f}.cpu{color:#006f69}svg{width:100%;height:auto;display:block;margin-top:9px}svg text{font:12px system-ui;fill:#536e75}.scroll{overflow:auto;max-height:520px;margin:12px -6px 0}table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:right}th{background:#edf3f3;position:sticky;top:0;font-size:12px;z-index:1;color:#456269}td,th{padding:10px 11px;border-bottom:1px solid #e5ecec}td:first-child,th:first-child{text-align:left}tr:hover{background:#f5faf9}tr[data-i]{cursor:pointer}.func{font:13px Consolas,monospace}p{line-height:1.55;margin:8px 0 0}.notes{border-left:4px solid #d38436}.char{color:#607b81;font-size:12px;overflow-wrap:anywhere}#empty{margin:60px 0}#focus{max-width:min(600px,100%)}.legend b{font-size:16px}#notice:empty,section:empty,[hidden]{display:none!important}
+@media(max-width:780px){.tiles{grid-template-columns:repeat(2,1fr)}.number{font-size:21px}section,.tile{padding:12px}h1{font-size:22px}svg{min-width:630px}#plot{overflow:auto}.tools{gap:6px}}
+</style>
+<header><div class="bar"><span class="brand"><b>∿</b>Myco Diagnostics</span><span class="eyebrow" id="mode">Local compute</span><select id="pick" aria-label="Saved run" hidden></select></div></header>
+<main><section id="push" role="alert" aria-live="assertive" class="notes" hidden></section><div id="empty">Waiting for a local run…</div><div id="content" hidden>
+<div class="line"><div><div class="cap" id="source"></div><h1 id="label"></h1></div><span id="state" class="badge"></span></div>
+<div class="tiles" id="tiles"></div>
+<section id="notice" class="notes"></section>
+<section><div class="line"><h2 id="plotTitle"></h2><div class="legend" id="legend"></div></div>
+<div class="tools" style="margin-top:12px"><select id="cases" aria-label="Select case"></select><select id="focus" aria-label="Select function"></select></div>
+<div id="plot"></div><p id="explain" class="quiet"></p></section>
+<section id="caseTable"></section><section id="alerts"></section>
+<section id="funcs"><div class="line"><h2>Function receipts</h2><div class="tools">
+<input id="search" type="search" placeholder="Find a function" aria-label="Find a function">
+<select id="filter" aria-label="Filter"><option value="any">All functions</option><option value="worker">Worker</option><option value="supervisor">Supervisor</option><option value="miss">Unmeasured</option><option value="review">Review queue</option></select>
+<select id="sort" aria-label="Sort"><option value="mean">Mean time ↓</option><option value="own">Own time ↓</option><option value="wait">Wait time ↓</option><option value="calls">Calls ↓</option><option value="inclusive">Inclusive mean ↓</option></select>
+</div></div><div id="table"></div></section>
+<section id="events"></section><p class="char" id="foot"></p></div></main>
+<script>
+const seed=/*DATA*/null;
+const $=s=>document.getElementById(s), esc=x=>String(x??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";"), num=(x,p=2)=>Number.isFinite(x)?x.toLocaleString("en",{minimumFractionDigits:p,maximumFractionDigits:p}):"—";
+let run,rows,last;
+const options=(el,arr)=>{const v=el.value;el.innerHTML=arr.map(([x,t])=>'<option value="'+esc(x)+'">'+esc(t)+'</option>').join("");if(arr.some(x=>String(x[0])===v))el.value=v};
+const grid=(titles,body)=>'<div class="scroll"><table><thead><tr>'+titles.map(t=>'<th>'+esc(t)+'</th>').join("")+'</tr></thead><tbody>'+body+'</tbody></table></div>';
+const tr=(cells,attr="")=>'<tr '+attr+'>'+cells.map(c=>'<td>'+c+'</td>').join("")+'</tr>';
+const tile=(t,v,d)=>'<div class="tile"><div class="cap">'+esc(t)+'</div><div class="number">'+esc(v)+'</div><small>'+esc(d)+'</small></div>';
+function table(){
+ const term=$("search").value.toLowerCase(),f=$("filter").value,s=$("sort").value;
+ const selected=rows.filter(r=>r.fn.toLowerCase().includes(term)&&(f==="any"||r.section===f||f==="miss"&&!r.calls||f==="review"&&r.triggers.length)).sort((a,b)=>(b[s]??-1)-(a[s]??-1));
+ $("table").innerHTML=grid(["Function / source","Calls","Mean ms","Own %","Own ms","Incl. mean ms","CPU ms","Wait ms","Review"],selected.map(r=>tr(['<span class="func">'+esc(r.fn)+'</span><small>'+esc(r.section)+' · '+esc(r.file)+':'+r.line+'</small>',num(r.calls,0),num(r.mean,4),num(r.share),r.calls?num(r.own):"—",num(r.inclusive,4),num(r.threadCpu),num(r.wait),esc(r.triggers.join(" · "))],r.curve.length?'data-i="'+rows.indexOf(r)+'"':"")).join(""));
+}
+function chart(){
+ const i=Number($("cases").value)||0,c=run.cases[i],r=rows[Number($("focus").value)];
+ const curve=(r?.curve||[]).filter(b=>b[0]===i);
+ const threshold=run.analysis?.threshold??50;
+ let pts=[],unit="",title="",labels,explain;
+ if(curve.length){
+   const width=Math.max(...curve.map(b=>b[5])),map=new Map();
+   for(const [,t,own,cpu] of curve){const slot=Math.floor((t+1e-8)/width),v=map.get(slot)||[0,0];v[0]+=own;v[1]+=cpu;map.set(slot,v)}
+   pts=Array.from(map).sort((a,b)=>a[0]-b[0]).map(([j,[wall,cpu]])=>[j*width,Math.max(0,wall-cpu),cpu,wall-cpu>=10 && 100*(wall-cpu)>=threshold*wall]);
+   title="Waiting and thread CPU · ms";unit="ms";labels=["Estimated wait","Thread CPU"];explain=(r.section==="supervisor"?"Supervisor time overlaps worker execution. ":"")+"Shaded bins reached "+threshold+"% wait and 10 ms waiting. Each point groups completed work in "+num(width*1000,0)+" ms bins. A crossing alone cannot identify an OS fault.";
+ } else {
+   const points=c?.samples||run.samples;
+   pts=points.map(s=>[s.elapsed,s.cpu,s.memory_mib,false]);title="Process activity";labels=["CPU %","Memory MiB"];explain="CPU uses 100% per core. Memory has a separate scale. Only the function chart compares estimated waiting with thread CPU.";
+ }
+ $("plotTitle").textContent=title;$("legend").innerHTML='<span class="wait">━ '+labels[0]+'</span><span class="cpu">━ '+labels[1]+'</span>';
+ $("explain").textContent=explain;
+ if(!pts.length){$("plot").textContent="No samples for this selection.";return}
+ if(!curve.length){
+   const end=Math.max(.001,...pts.map(p=>p[0]));
+   $("plot").innerHTML=[1,2].map(j=>{
+     const col=j===1?"#c45128":"#007f78",valid=pts.filter(p=>Number.isFinite(p[j]));
+     if(!valid.length)return '<p>'+labels[j-1]+' · waiting for samples</p>';
+     const upper=Math.max(1,...valid.map(p=>p[j]))*1.08,x=p=>94+942*p[0]/end,y=p=>94-78*p[j]/upper;
+     return '<svg role="img" aria-label="'+labels[j-1]+'" viewBox="0 0 1080 126"><text x="4" y="18">'+labels[j-1]+'</text><text x="4" y="42">'+num(upper,1)+'</text><text x="4" y="95">0</text><path d="M94 16h942 M94 55h942 M94 94h942" stroke="#dce6e6"/><polyline fill="none" stroke-width="2.5" stroke="'+col+'" points="'+valid.map(p=>x(p)+","+y(p)).join(" ")+'"/>'+valid.map(p=>'<circle r="2.5" fill="'+col+'" cx="'+x(p)+'" cy="'+y(p)+'"><title>'+num(p[0],3)+'s · '+num(p[j],2)+' '+labels[j-1]+'</title></circle>').join("")+'<text x="94" y="116">0 s</text><text x="1036" text-anchor="end" y="116">'+num(end,2)+' s</text></svg>'
+   }).join("");return
+ }
+ const max=Math.max(1,...pts.flatMap(p=>p.slice(1,3).filter(Number.isFinite)))*1.12, end=Math.max(.001,...pts.map(p=>p[0]));
+ const x=t=>62+t/end*990,y=v=>203-v/max*178;
+ let svg='<svg role="img" aria-label="'+title+'" viewBox="0 0 1080 242">';
+ for(let j=0;j<=4;j++){const v=max*j/4;svg+='<path d="M62 '+y(v)+'h990" stroke="#dce6e6"/><text x="52" text-anchor="end" y="'+(y(v)+4)+'">'+num(v,1)+'</text><text x="'+x(end*j/4)+'" y="228" text-anchor="middle">'+num(end*j/4)+'s</text>'}
+ const w=Math.min(110,990/pts.length);
+ for(const p of pts)if(p[3])svg+='<rect x="'+Math.max(62,x(p[0])-w/2)+'" y="21" width="'+Math.min(w,1054-x(p[0])+w/2)+'" height="182" fill="#ffdfc3" opacity=".58"/>';
+ for(const j of [1,2]){const col=j===1?"#c45128":"#007f78",valid=pts.filter(p=>Number.isFinite(p[j]));svg+='<polyline points="'+valid.map(p=>x(p[0])+","+y(p[j])).join(" ")+'" stroke="'+col+'" stroke-width="2.7" fill="none"/>';for(const p of valid)svg+='<circle cx="'+x(p[0])+'" cy="'+y(p[j])+'" r="'+(pts.length>140?1.3:4)+'" fill="'+col+'"><title>'+num(p[0],3)+' s · '+labels[j-1]+' '+num(p[j],3)+' '+unit+'</title></circle>'}
+ $("plot").innerHTML=svg+"</svg>";
+}
+function render(d){
+ if(!d)return;
+ run=d; rows=d.functions.slice();
+ if(d.live) for(const [key,values] of Object.entries(d.live.curves)) rows.push({fn:key,curve:values.map(([slot,own,cpu,n])=>[0,slot*d.live.period/1e9,own/1e6,cpu/1e6,n,d.live.period/1e9]),triggers:[]});
+ const a=d.analysis||{},cases=d.cases,alerts=a.entries||[];
+ if($("focus").dataset.run!==d.id || $("focus").dataset.state!==d.state){$("focus").innerHTML="";$("cases").innerHTML="";$("focus").dataset.run=d.id;$("focus").dataset.state=d.state}
+ const action=alerts.filter(e=>e.section!=="supervisor" && (e.bins>=2||e.wait>=100));
+ const msg=[d.state==="failed"?"Run failed":"",d.issues.length?d.issues.length+" captured events":"",action.length?action.length+" worker wait episodes":"",a.counters?.throttles>0?"CPU throttling":""] .filter(Boolean);
+ if(msg.length){$("push").hidden=false;$("push").innerHTML='<div class="line"><b>Review requested · '+esc(d.label)+' · '+esc(msg.join(", "))+'</b><button id="ack">Dismiss</button></div>';$("ack").onclick=()=>{$("push").hidden=true}}
+ else if(seed)$("push").hidden=true;
+ $("empty").hidden=true;$("content").hidden=false;
+ $("label").textContent=d.label;$("source").textContent=[d.mode,d.slug,d.id].filter(Boolean).join("  /  ");
+ $("state").textContent=d.state.toUpperCase();$("state").className="badge"+(d.state==="failed"?" alert":"");
+ $("tiles").innerHTML=tile("Elapsed",num(d.elapsed)+" s",cases.length?cases.length+" case(s)":"Wall time")+tile("Sampled peak",num(d.peak,1)+" MiB",d.processes?d.processes+" processes max":"Worker memory")+tile("Functions",a.measured==null?"—":a.measured+" / "+rows.length,d.coverage?"Measured / known":"Inventory unavailable")+tile("Wait episodes",a.entries?alerts.length:"—","Threshold "+(a.threshold??50)+"% · 10 ms")+tile("Review queue",a.flags?.length??"—",d.issues.length+" event records");
+ $("notice").innerHTML=(alerts.length?'<b>Largest estimated wait · '+esc(alerts[0].fn)+' · '+num(alerts[0].wait)+' ms</b>':"")+(a.notices||[]).map(n=>'<p>'+esc(n)+'</p>').join("");
+ options($("cases"),cases.map((c,i)=>[i,c.name]));$("cases").hidden=cases.length<2;
+ const list=rows.map((r,i)=>[i,r.fn]).filter(([i])=>rows[i].curve.length);
+ const first=action[0]||alerts.find(e=>e.section==="worker")||alerts[0];
+ const preferred=rows.findIndex(r=>r.fn===first?.fn);
+ if(first && $("focus").value==="")$("cases").value=String(Math.max(0,cases.findIndex(c=>c.name===first.case)));
+ if(preferred>=0)list.sort((a,b)=>Number(b[0]===preferred)-Number(a[0]===preferred));
+ options($("focus"),[...list,["all","Process activity"]]);$("focus").hidden=!list.length;
+ $("caseTable").innerHTML=cases.length>1?"<h2>Recorded cases</h2>"+grid(["Input","Wall s","Objective","First save s","Saved","Declined","Sampled MiB"],cases.map(c=>tr([esc(c.name),num(c.elapsed,3),num(c.cost,3),num(c.firstSave,3),c.saved,c.declined,num(c.peak,1)])).join("")):"";
+ $("alerts").innerHTML=alerts.length?"<h2>Wait episodes</h2>"+grid(["Function","Case","Completion window","Thread CPU ms","Wait ms"],alerts.map(e=>tr([esc(e.fn),esc(e.case),num(e.start,2)+" – "+num(e.end,2)+" s",num(e.cpu),num(e.wait)])).join("")):"";
+ $("events").innerHTML=d.issues.length?"<h2>Captured events</h2>"+grid(["Location","Case","Type","Count"],d.issues.map(e=>tr([esc(e.source),esc(e.case),esc(e.type),num(e.count,0)])).join("")):"";
+ $("funcs").hidden=!d.functions.length;
+ $("foot").textContent="Local evidence · "+(d.archive||d.id)+" · Supervisor and worker shares use separate totals.";
+ if(d.functions.length)table();chart();
+}
+for(const id of ["sort","filter","search"])$(id).oninput=table;
+$("cases").onchange=$("focus").onchange=chart;
+$("table").onclick=e=>{const r=e.target.closest("tr[data-i]");if(r){$("focus").value=r.dataset.i;$("cases").value=rows[r.dataset.i].curve[0][0];chart();$("plotTitle").scrollIntoView({behavior:"smooth"})}};
+async function tick(){
+ try{const res=await fetch("/data/"+($("pick").value||"latest"));if(!res.ok)throw Error();const {run:d,ids}=await res.json();$("mode").textContent="Live viewer";$("pick").hidden=false;options($("pick"),[["latest","Latest run"],...ids.map(i=>[i,i])]);if(d && last!==d.id+d.updated){last=d.id+d.updated;render(d)}}catch{$("mode").textContent="Viewer disconnected"}
+ setTimeout(tick,750)
+}
+if(seed)render(seed);else tick();
+</script></html>
