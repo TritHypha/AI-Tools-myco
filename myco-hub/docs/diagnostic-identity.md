@@ -41,6 +41,10 @@ Context moves to `review` when an identity mismatches or remains unknown, captur
 
 Use `node myco-hub/cli.mjs show "<PROJECT_ROOT>" brief` to inspect the JSON. The existing CLI and browser display the added fields without a new endpoint. Review is a decision state; `inspect` still uses exit 2 for malformed records. A valid record requiring review can return exit 0, so read its state.
 
+## Optional resource coverage
+
+Set `"requireResources": true` alongside `expected` in a run reference to flag insufficient samples. Require two or more observations at strictly increasing elapsed times with nondecreasing cumulative CPU seconds and at least one memory reading. Values must be finite and nonnegative. `cpuSeconds` covers the sampled interval and `peakMiB` is the highest observed reading. The first and last portions of a process may be missed. Request `"requireSuccessfulExit": true` separately if a successful worker exit is also required. Neither check verifies output correctness.
+
 ## Why this check exists
 
 A solver project can accidentally quote a profile from a smaller case or an earlier build. A sensor or document-conversion project can quote a valid capture from the wrong input batch. Both need an expected identity independent of the selected receipt. Expected values belong in project records.

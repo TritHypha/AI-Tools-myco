@@ -14,6 +14,8 @@ Open **Evidence and engineering review** and run local checks. The browser reads
 
 Audit checks evidence for unique literal byte matches and groups identical source bytes. Shared bytes do not prove independent publication. A matching passage requires reviewer judgement. To record a decision, load the current item and submit its identity and previous seal.
 
+For a [claim coverage record](../myco-evidence/README.md), audit uses its evaluated evidence state. A measured claim can receive a judgement. An unresolved claim can be deferred. Claim records do not contribute literal anchor counts or shared-source groups.
+
 ~~~powershell
 $report = node $cli audit $project | ConvertFrom-Json
 $row = $report.reviews.rows | Where-Object key -eq 'unit'
@@ -39,6 +41,10 @@ Copies group byte-identical files including renames. Briefings compare context I
 
 For timing checks add a `timings` array. Each entry names a Lab record, archive IDs a and b, optional absolute toleranceMs (default zero) and runs in the same order as the recorded pairs. Each runs row has case, order and references a and b with id and sha256. Use distinct Diagnostics run receipts. The run workload must equal the case ID. Only completed, matched runs with exit zero and times within tolerance qualify. Require a case plan, both orders, consistent output across orders and agreement on direction. Lab validity and case labels are supplied by the project. Receipt matching cannot prove that the stated chronology or output is correct.
 
+### Declared and inferred coverage
+
+Refresh [MycoMap](../mycomap/README.md) before an impact audit. Projects can provide `mycomap.links.json` for dependencies resolved at runtime. `staticObservedRecall` counts supplied observed tests reached by inferred relationships. `observedRecall` includes project declarations as well. Both are null when there are no relevant observed tests. `declaredOnly` lists tests added by declarations. Unresolved endpoints, mismatched indexed bytes and missing observed tests require review. A perfect score on supplied observations says nothing about unobserved paths.
+
 ## Explicit local mutation trial
 
 Node 24+ only. Use a trusted standalone .mjs file exporting a default function with one JSON argument and result. Run `node myco-hub/cli.mjs trial PROJECT FILE` with a JSON request on stdin. Provide approve set to "run trusted fixture", source sha256, unique find, replace, input, expected and runtime containing node (process.version), platform and arch. See the [boundary fixture](../myco-hub/test/review.test.mjs).
@@ -48,3 +54,11 @@ The trusted CLI runs the original, edited copy and restored original in separate
 ## Optional read-only MCP bridge
 
 With the Python MCP SDK available (tested with 1.23.3), configure a stdio client to run `python -I -B ABSOLUTE_PATH_TO_bridge.py PROJECT CONTEXT_ID`. The operator chooses one project and briefing at launch. The sole tool is `briefing` with no arguments. Only the limited summary is returned. No MCP client configuration is modified automatically.
+
+[Cross-project research receipt](RESEARCH.md)
+
+## Failure reduction and combined decisions
+
+[Engineering workflow](../myco-hub/docs/engineering-workflow.md) documents the new `reduce`, `boundaries` and `environment` CLI commands, durable regression fixtures, observed-file drift checks, graph validation and six-axis experiment review. The browser audit now shows combined decisions. Optional project adapters provide rules and expected states. None of these checks authorises execution or publication from project metadata.
+
+The package exports `minimize`, `reduceTrial`, `boundaryCases`, `environmentSnapshot` and `decision` from `myco/review`. Reduction through the trusted CLI requires Node 24+. Other helpers use the existing runtime. New records are create-only and project-owned.

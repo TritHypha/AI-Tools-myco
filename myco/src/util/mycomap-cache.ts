@@ -10,7 +10,7 @@ export const MYCOMAP_CACHE_DIR = ".mycomap";
 export const MYCOMAP_CACHE_ERROR = "MYCO-MYCOMAP-CACHE: .mycomap cache paths are always excluded";
 
 /** Generated caches and private durable R&D storage, always excluded. */
-export const EXCLUDED_APP_DIRS: readonly string[] = [".myco-hub", ".myco-records", ".myco-diagnostics", ".mycomap", ".docgen", ".lookup-cache", ".lookupcache", ".lookup-cache-pending", ".project-cache", ".project-cache-config", ".project-cache-config.json", ".project-cache.json", ".project-cache-owner", ".project-cache-lock", ".project-cache-key"];
+export const EXCLUDED_APP_DIRS: readonly string[] = [".myco-hub", ".myco-records", ".myco-diagnostics", ".myco-space", ".mycomap", ".docgen", ".lookup-cache", ".lookupcache", ".lookup-cache-pending", ".project-cache", ".project-cache-config", ".project-cache-config.json", ".project-cache.json", ".project-cache-owner", ".project-cache-lock", ".project-cache-key"];
 
 export function isMycomapCacheSegment(segment: string): boolean {
   if (segment.startsWith(".project-cache-") && /^\.project-cache-[a-f0-9]{16}\.tmp$/i.test(segment)) return true;

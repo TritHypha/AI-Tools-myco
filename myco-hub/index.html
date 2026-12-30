@@ -7,9 +7,12 @@ header strong{font-size:21px}header span{color:#b9ded3}button{font:inherit;curso
 main{max-width:1290px;margin:auto;padding:34px 5%}h1{font-size:32px;letter-spacing:-1px;margin:0;overflow-wrap:anywhere}p{color:#506962;margin:4px 0 20px}section{display:grid;grid-template-columns:235px 1fr;gap:26px}nav{display:flex;flex-direction:column;gap:4px}nav button{text-align:left;border-color:transparent;background:transparent}button:hover{background:#d6eae1;color:#133e35}button[aria-pressed=true]{background:#175548;color:white}b{float:right;font-weight:500}article{min-width:0}details,.empty{background:white;border:1px solid #dce4de;border-radius:9px;padding:16px;margin-bottom:10px}summary{cursor:pointer;overflow-wrap:anywhere;font-weight:600}small{display:block;font-weight:500;color:#55756d;margin-left:18px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f2f6f4;padding:14px;border-radius:6px;font-size:13px}
 table{border-collapse:collapse;width:100%;margin-top:12px}th,td{text-align:left;vertical-align:top;border-bottom:1px solid #dce4de;padding:8px;overflow-wrap:anywhere}th{font-weight:600}
 @media(max-width:720px){section{display:block}nav{flex-direction:row;overflow:auto;margin-bottom:16px}nav button{white-space:nowrap}b{margin-left:10px}header span{display:none}}
+#storage{overflow-wrap:anywhere}#storage .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin:12px 0}
+.metrics div{padding:12px;border-radius:8px;background:#eff5f1}.metrics strong{display:block;font-size:20px}
+#storage a{color:#135d4d}#storage p{margin:10px 0}#storage .warning{color:#884216}
 </style>
 <header><strong>Myco Hub</strong><span>Local project review</span><button id="refresh">Refresh</button></header>
-<main><details id="checks"><summary>Evidence and engineering review</summary><button id="audit">Run local checks</button><div id="findings" aria-live="polite"></div></details><h1>Loading project…</h1><p role="status"></p><section><nav aria-label="Modules"></nav><article></article></section></main>
+<main><details id="space"><summary>Storage &amp; Git</summary><div id="storage"></div></details><details id="checks"><summary>Evidence and engineering review</summary><button id="audit">Run local checks</button><div id="findings" aria-live="polite"></div></details><h1>Loading project…</h1><p role="status"></p><section><nav aria-label="Modules"></nav><article></article></section></main>
 <script>
 const $=q=>document.querySelector(q);
 let selected='all';
@@ -45,7 +48,7 @@ function draw(data){
      if(row.share){
        const pane=add(d,'section','');
        pane.style.display='block';
-       add(pane,'p','Export includes tool names, states and counts only. Check before sharing.');
+       add(pane,'p','Export includes tool names, states, counts and any explicitly declared public source links. Check before sharing.');
        const preview=add(pane,'details','');
        add(preview,'summary','Preview limited summary');
        const safe=JSON.stringify(row.share,null,2);
@@ -106,6 +109,18 @@ $('#audit').onclick=async()=>{
     add(d,'summary',r.key+' · '+r.state+' · '+r.events.length+' decisions');
     add(d,'pre',JSON.stringify(r,null,2));
   }
+  for(const r of data.decisions??[]){
+    const d=add(pane,'details','');add(d,'summary','Combined decision · '+r.state);
+    if(r.axes){
+      const table=add(d,'table','');const head=add(table,'tr','');
+      for(const title of ['Area','State','Evidence'])add(head,'th',title);
+      for(const axis of r.axes){
+        const row=add(table,'tr','');add(row,'td',axis.axis+(axis.required?' (required)':''));add(row,'td',axis.state);
+        add(row,'td',axis.observations.map(x=>x.record+' · '+x.actual+' · expected '+x.expected.join(' / ')).join('\n')||'No evidence supplied');
+      }
+    }
+    add(d,'pre',JSON.stringify(r,null,2));
+  }
   for(const [title,rows] of Object.entries({'Shared sources':data.reviews.sharedSources,'Test impact':data.impact,'Paired runs':data.timings,'File copies':data.copies,'Briefing checks':data.briefings})){
     if(!rows.length)continue;
     const d=add(pane,'details','');add(d,'summary',title+' · '+rows.length);add(d,'pre',JSON.stringify(rows,null,2));
@@ -114,7 +129,38 @@ $('#audit').onclick=async()=>{
  }catch{if(n===generation)add(pane,'p','Review unavailable. Run the audit command for details.');}
  finally{$('#audit').disabled=false;}
 };
+async function storage(){
+ const pane=$('#storage');
+ pane.textContent='Reading the last completed scan…';
+ try{
+  const res=await fetch('/space');
+  if(!res.ok)throw Error();
+  const r=await res.json();
+  pane.replaceChildren();
+  if(!r.totals){
+   add(pane,'div','Inventory '+r.status+' · Run myco-space for this project to create a verified report.');
+   return;
+  }
+  const units=n=>{let i=0;while(Math.abs(n)>=1024&&i<4){n/=1024;i++}return n.toFixed(i?2:0)+' '+['B','KiB','MiB','GiB','TiB'][i]};
+  add(pane,'div',(r.preview?'Ignore preview':'Git working tree')+' · '+new Date(r.generated).toLocaleString()+' · '+r.snapshots+' saved snapshots');
+  if(r.status!=='complete'||r.stale)add(pane,'div','Refresh status '+r.status+(r.stale?' · Check snapshot age or clock':'')+' · Showing last completed data.').className='warning';
+  const grid=add(pane,'div','');grid.className='metrics';
+  for(const [key,title] of [['all','Total'],['cache','Cache candidates'],['review','Review first'],['ignored',r.preview?'Would ignore':'Ignored'],[r.preview?'eligible':'untracked',r.preview?'Eligible':'Untracked'],['tracked-match','Tracked despite rule']]){
+    if(r.preview&&key==='tracked-match')continue;
+    const item=add(grid,'div',title),v=r.totals[key];
+    add(item,'strong',units(v.bytes));add(item,'span',v.count.toLocaleString()+' files');
+  }
+  if(r.delta!==null)add(pane,'div','Observed change '+(r.delta>0?'+':'')+units(r.delta)+(r.modeChanged?' · Git mode changed':''));
+  if(r.skipped||r.partial)add(pane,'div','Partial coverage · '+r.skipped+' paths skipped in this scan.').className='warning';
+  const a=r.release;
+  add(pane,'div',a?a.kind+' · '+(a.passed?'File list matched':'Review required')+' · '+a.verified+' of '+a.required+' expected digests verified':'No release check in this scan');
+  add(pane,'div','Categories overlap. Verify recovery before removing files.');
+  const link=add(pane,'a','Open private inventory and largest files');
+  link.href='/space/details';link.target='_blank';link.rel='noopener';
+ }catch{pane.textContent='Storage report unavailable. Other project checks remain available.'}
+}
 async function refresh(){
+ storage();
  generation++;$('#findings').replaceChildren();
  $('#refresh').disabled=true;
  try{const response=await fetch('/report');if(!response.ok)throw Error();draw({...await response.json(),observed:new Date().toLocaleTimeString()})}

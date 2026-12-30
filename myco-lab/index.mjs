@@ -1,12 +1,25 @@
 import {check,list,label} from '../myco-hub/core.mjs';
 import {analyzePlan} from './case-plan.mjs';
+import {controls} from './controls.mjs';
+import {stageProfile} from '../myco-diagnostics/src/stage-profile.mjs';
 export const title='Paired experiments';
 function median(xs){
   const a=xs.slice().sort((x,y)=>x-y);
   return a[Math.floor(a.length/2)]/2+a[Math.floor((a.length-1)/2)]/2;
 }
 export function analyze(r){
-  return Object.hasOwn(r,'casePlan') ? analyzePlan(r,analyzePairs,median) : analyzePairs(r);
+  const result=Object.hasOwn(r,'casePlan') ? analyzePlan(r,analyzePairs,median) : analyzePairs(r);
+  const evaluated=r.control===true?controls(r,result):result;
+  check(r.control===true||(r.control===undefined&&!r.pairs.some(p=>['copy','copySameOutput','extraClocks'].some(k=>Object.hasOwn(p,k)))),
+    'Set control to true when using copy measurements');
+  if(evaluated.state==='invalid')return evaluated;
+  if(r.profile!==undefined){
+    check(Array.isArray(r.casePlan),'Profiles require a case plan');
+    const profile=stageProfile(r.profile,r.pairs);
+    return {...evaluated,state:profile.state==='measured'?evaluated.state:'inconclusive',profile};
+  }
+  check(!r.pairs.some(p=>Object.hasOwn(p,'probe')),'Unexpected profile data');
+  return evaluated;
 }
 function analyzePairs(r){
   const seen=new Map(), stable=new Set(), gains=[], reversals=[];

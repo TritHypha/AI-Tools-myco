@@ -106,4 +106,10 @@ def main(root, interval):
         time.sleep(max(.01,interval-(time.monotonic()-now)))
 
 if __name__=="__main__":
-    main(int(sys.argv[1]),int(sys.argv[2])/1000)
+    target = sys.argv[1]
+    if target == "prepare":
+        print("ready", flush=True)
+        target = sys.stdin.readline().strip()
+        if not target:
+            sys.exit(0)
+    main(int(target), int(sys.argv[2])/1000)

@@ -398,6 +398,13 @@ async function compare(){
 }
 async function experimentView(){
  const data=await read('/experiments');
+ const claims=data.claims;
+ const accuracy=x=>x==null?'—':(100*x).toFixed(1)+'%';
+ const claimPanel=claims?.unavailable?panel(title('Claim coverage','Project claim records could not be read.')):
+   claims?.rows.length?panel(title('Claim coverage',claims.omitted?claims.omitted+' additional claims are available in Myco Hub.':'Counts use the population declared by the project.')+
+     table(['Claim','State','Observed / planned','Labelled / observed','Decided / labelled','Accuracy when decided'],
+       claims.rows.map(c=>[esc(c.title),esc(c.state),c.total==null?'—':c.observed+' / '+c.total+' '+esc(c.unit),
+         c.labelled==null?'—':c.labelled+' / '+c.observed,c.decided==null?'—':c.decided+' / '+c.labelled,accuracy(c.accuracyWhenDecided)]))):'';
  const caseRows=result=>(result?.cases||[]).map(c=>[esc(c.id),esc(c.expect),esc(c.verdict),'<span class="wrap">'+esc(c.reasons.join(' · ')||'Expected observations present')+'</span>']);
  const rows=data.receipts.map(r=>{
   const x=r.experiment, result=x?.summary||r.pathCoverage?.result;
@@ -420,7 +427,7 @@ async function experimentView(){
  return heading('Experiments','Check feature execution, independently verified results and direct comparisons. Positive objective differences mean improvement.')+
   panel(title('Project evidence','Project ID '+data.identity)+
    '<div class="pad"><p>Import feature observations with the coverage command. Prepare a pinned comparison with experiment, then run it locally with --execute. Commands run serially outside this read-only viewer.</p><p>Baseline copies estimate timing variation. Repeated inputs do not establish generalisation. Feature records describe the supplied observations.</p></div>')+
-  (rows.join('')||panel('<div class="empty">No experiment receipts yet. See the workbench README for a runnable local example.</div>'));
+  claimPanel+(rows.join('')||panel('<div class="empty">No experiment receipts yet. See the workbench README for a runnable local example.</div>'));
 }
 async function render(){
  const seq=++revision;

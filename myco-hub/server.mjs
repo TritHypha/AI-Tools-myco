@@ -1,3 +1,4 @@
+import {spaceSummary,spaceDetails} from '../myco-space/storage.mjs';
 import {audit} from '../myco-review/index.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
@@ -19,6 +20,17 @@ export async function serve(folder,port=0){
       res.writeHead(403).end();return;
     }
     if(req.url==='/'){res.writeHead(200,{'Content-Type':'text/html;charset=utf-8'}).end(html);return;}
+    if(req.url==='/space'){
+      res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(spaceSummary(root)));return;
+    }
+    if(req.url==='/space/details'){
+      try{
+        const page=spaceDetails(root);
+        res.setHeader('Content-Security-Policy',"sandbox allow-scripts; default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'");
+        res.writeHead(200,{'Content-Type':'text/html;charset=utf-8'}).end(page);
+      }catch{res.writeHead(422).end('No valid completed inventory.');}
+      return;
+    }
     if(req.url!=='/report'&&req.url!=='/audit'){res.writeHead(404).end();return;}
     try{
       const data=req.url==='/audit'?audit(root):load(root).report();

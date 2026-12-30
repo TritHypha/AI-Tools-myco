@@ -8,6 +8,43 @@ import { isCodeLanguage, isDocLanguage } from "./parser.mjs";
 import { traceWasmToFungi } from "./wasm-trace.mjs";
 import { traceHostWiring, wiringSourceKind } from "./host-wiring.mjs";
 
+export const LINKS_FILE = "mycomap.links.json";
+
+// Only resolve exact paths already admitted to this plane. Never open a declared path.
+function declareLinks(byPath, text) {
+  const source = byPath.get(LINKS_FILE);
+  if (!source) return;
+  let spec;
+  try { spec = JSON.parse(text.replace(/^\uFEFF/, "")); } catch { /* reported below */ }
+  if (spec?.schema !== 1 || Object.keys(spec).some(k => !["schema","dependencies","tests"].includes(k))) {
+    throw new Error("Invalid " + LINKS_FILE + " schema");
+  }
+  let unresolved = 0;
+  const add = (edges, target) => {
+    if (!edges.some(edge => edge.target === target)) edges.push({target, basis:"DECLARED"});
+  };
+  for (const key of ["dependencies","tests"]) {
+    const pairs = spec[key] === undefined ? [] : spec[key];
+    if (!Array.isArray(pairs) || pairs.length > 10000) throw new Error("Invalid " + LINKS_FILE + " list");
+    for (const pair of pairs) {
+      if (!Array.isArray(pair) || pair.length !== 2 || pair[0] === pair[1] ||
+          !pair.every(p => typeof p === "string" && !/[\\:\x00]/.test(p) &&
+            p.split("/").every(part => part && part !== "." && part !== ".."))) {
+        throw new Error("Expected two distinct project-relative paths in " + LINKS_FILE);
+      }
+      const [consumer, dependency] = pair.map(p => byPath.get(p));
+      if (!consumer || !dependency) { unresolved++; continue; }
+      add(consumer.relations.dependencies, dependency.path);
+      if (!dependency.relations.dependents.includes(consumer.path)) dependency.relations.dependents.push(consumer.path);
+      if (key === "tests") {
+        add(consumer.relations.testsTarget, dependency.path);
+        add(dependency.relations.testedBy, consumer.path);
+      }
+    }
+  }
+  source.declarations = {unresolved};
+}
+
 const RESOLVE_EXTS = [
   "", ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs",
   ".fungi", ".gate", ".py", ".rs", ".go", ".c", ".h", ".cpp", ".hpp", ".cu", ".json", ".md",
@@ -49,17 +86,17 @@ function resolveDocRef(docPosix, ref, fileSet) {
 /**
  * Enrich file nodes with relationships, wiring status, and doc-vs-code drift findings.
  */
-export function buildGraph(files) {
+export function buildGraph(files, declarations) {
   const byPath = new Map(files.map((f) => [f.path, f]));
   const fileSet = new Set(byPath.keys());
 
   // Initialize relationship structures
   for (const f of files) {
     f.relations = {
-      dependencies: [],   // { target, basis: "ASSERTED" | "INFERRED" }
+      dependencies: [],   // { target, basis: "ASSERTED" | "INFERRED" | "DECLARED" }
       externalDeps: [],   // external package names
       dependents: [],     // inbound file paths
-      testedBy: [],       // { target, basis: "ASSERTED" | "INFERRED" }
+      testedBy: [],       // { target, basis: "ASSERTED" | "INFERRED" | "DECLARED" }
       testsTarget: [],    // for test files: targets covered
       docLinks: [],       // docs referencing this file (or code referenced by this doc)
     };
@@ -176,15 +213,18 @@ export function buildGraph(files) {
     if (compiled.length) wasmSources.set(f.path, { sources: compiled.map((c) => c.target), basis: compiled[0].basis });
   }
   traceHostWiring(files, wasmSources);
+  declareLinks(byPath, declarations);
 
   // 3. Assign wiring / connectivity status
   for (const f of files) {
     const isDoc = isDocLanguage(f.language);
     const isCode = isCodeLanguage(f.language);
     const strictWiring = /\.(fungi|gate|wasm)$/i.test(f.path);
+    const declaredTests = new Set(f.relations.testedBy.filter(t => t.basis === "DECLARED").map(t => t.target));
     const prodDependents = f.relations.dependents.filter((depPath) => {
       const node = byPath.get(depPath);
-      return node && node.status !== "test" && (!strictWiring || wiringSourceKind(node) === "production");
+      return node && node.status !== "test" && !declaredTests.has(depPath) &&
+        (!strictWiring || wiringSourceKind(node) === "production");
     });
     const testDependents = f.relations.dependents.filter((depPath) => {
       const node = byPath.get(depPath);

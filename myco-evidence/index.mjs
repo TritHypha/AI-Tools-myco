@@ -1,6 +1,9 @@
 import {hash,check,label} from '../myco-hub/core.mjs';
+import {assessClaim} from './claim.mjs';
 export const title='Source checks';
 export function analyze(r,{read}){
+  check(r.claim===undefined||typeof r.claim==='boolean','Expected boolean claim mode');
+  if(r.claim)return assessClaim(r,{read});
   const bytes=read(r.file), sha256=hash(bytes);
   check(/^[a-f0-9]{64}$/.test(r.sha256),'Expected lowercase SHA-256');
   check(r.unique===undefined || typeof r.unique==='boolean','Expected boolean unique');

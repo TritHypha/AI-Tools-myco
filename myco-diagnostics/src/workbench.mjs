@@ -3,6 +3,8 @@ const checking=new Map();
 import {readJson,get,history,sha,here} from "./core.mjs";
 import fs from "node:fs";
 import path from "node:path";
+import {load,records} from "../../myco-hub/hub.mjs";
+import {workspace} from "../../myco-hub/core.mjs";
 const memo=new Map();
 export function catalog(store){
   const all=history(store,512);
@@ -26,6 +28,21 @@ export function catalog(store){
   }
   return {key:sha(key+JSON.stringify(project)),project,name:path.basename(store.root),
     identity:{project:sha(store.root),cache:sha(store.base)},runs:memo.get(key)};
+}
+export function claimEvidence(root){
+  const config=records+'/project.json';
+  if(!fs.existsSync(path.join(root,config)))return {rows:[],omitted:0};
+  try{
+    const hub=load(root);
+    const entries=workspace(root).json(config).records.filter(r=>r.tool==='evidence'&&r.claim===true);
+    const rows=entries.slice(0,64).map(({id})=>{
+      const record=hub.source(id);
+      if(record.tool!=='evidence'||record.claim!==true)throw Error('Claim record changed');
+      try{return {title:record.title,...hub.byId(id,'evidence')};}
+      catch{return {title:record.title,state:'unavailable'};}
+    });
+    return {rows,omitted:entries.length-rows.length};
+  }catch{return {rows:[],omitted:0,unavailable:true};}
 }
 export function workbench(store,route,send){
   if(route==="/"||route==="/workbench"){
@@ -59,7 +76,7 @@ export function workbench(store,route,send){
       }catch{ /* Existing catalog identifies unreadable files. */ }
       if(receipts.length>=64)break;
     }
-    return send(200,'application/json',JSON.stringify({identity:sha(store.root),receipts}));
+    return send(200,'application/json',JSON.stringify({identity:sha(store.root),receipts,claims:claimEvidence(store.root)}));
   }
   return send(404,"text/plain","Unknown page");
 }

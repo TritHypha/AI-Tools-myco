@@ -73,6 +73,16 @@ given. The cache contains its own `.gitignore`.
 mycomap also excludes `.project-cache`, `.project-cache-config` and custom
 project-cache locations, including previously registered locations.
 
+### Relationships that the source does not spell out
+
+When a script chooses files at runtime, you can record known relationships in an optional `mycomap.links.json` in the project root. Use the exact indexed spelling and forward slashes. Each pair names a consumer followed by its dependency. A test pair also tells the graph which file the test covers.
+
+~~~json
+{"schema":1,"dependencies":[["src/report.py","data/rates.csv"]],"tests":[["checks/run.py","src/report.py"]]}
+~~~
+
+Refresh the index after changing the file. Each branch or worktree uses its own copy. New edges carry `DECLARED`, leaving existing inferred edges intact. The index resolves only files already admitted to that view. A missing or excluded endpoint increases `declarations.unresolved` on the manifest without opening the named path. Invalid paths, self-links or more than 10,000 pairs per list are rejected. A declaration alone cannot establish that a test ran.
+
 ### Limitations and troubleshooting
 
 - Classification and inferred relationships are heuristic; verify them in the source.

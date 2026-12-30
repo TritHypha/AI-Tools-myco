@@ -1,4 +1,5 @@
 import path from 'node:path';
+import {lstatSync} from 'node:fs';
 import {check,id,label,list,hash} from '../myco-hub/core.mjs';
 import {analyze as impact} from '../myco-impact/index.mjs';
 import {analyze as lab} from '../myco-lab/index.mjs';
@@ -9,11 +10,23 @@ export function mapImpact(w,spec){
   check(index.schemaVersion===6&&index.plane==='X'&&index.status==='ok'&&
     index.token===spec.target&&path.resolve(index.worktree)===w.root,'Expected this project working index');
   const edges=[],tests=new Set(),paths=new Set();
+  const staticEdges=[],staticTests=new Set(),declaredPaths=new Set();
+  let unresolved=0;
   for(const f of list(index.files)){
     paths.add(label(f.path));
-    for(const dep of f.relations.dependencies??[])edges.push([f.path,label(dep.target)]);
+    if(f.declarations){
+      declaredPaths.add(f.path);
+      unresolved+=f.declarations.unresolved;
+    }
+    const link=(edge,basis)=>{
+      edges.push(edge);
+      if(basis==='DECLARED')edge.forEach(p=>declaredPaths.add(p));
+      else staticEdges.push(edge);
+    };
+    for(const dep of f.relations.dependencies??[])link([f.path,label(dep.target)],dep.basis);
     for(const test of f.relations.testedBy??[]){
-      edges.push([label(test.target),f.path]);tests.add(test.target);
+      link([label(test.target),f.path],test.basis);tests.add(test.target);
+      if(test.basis!=='DECLARED')staticTests.add(test.target);
     }
   }
   const changed=list(spec.changed).map(label);
@@ -26,16 +39,28 @@ export function mapImpact(w,spec){
   const scope=(links,names)=>links.length?impact({changed,edges:links,tests:[...names]}):
     {affected:[],tests:changed.filter(x=>names.has(x))};
   const predicted=scope(edges,tests);
+  const inferred=scope(staticEdges,staticTests);
   const combined=scope([...edges,...observed],new Set([...tests,...observed.map(x=>x[0])]));
   const extra=combined.tests.filter(x=>!predicted.tests.includes(x));
+  const observedTests=combined.tests.filter(t=>observed.some(([test])=>test===t));
+  const observedHits=observedTests.filter(t=>predicted.tests.includes(t));
   const unknown=changed.filter(x=>!paths.has(x));
   const changedBytes=[];
-  for(const f of index.files)if(changed.includes(f.path)){
+  const manifest='mycomap.links.json';
+  if(!declaredPaths.has(manifest)&&lstatSync(path.join(w.root,manifest),{throwIfNoEntry:false})){
+    changedBytes.push(manifest);
+  }
+  for(const f of index.files)if(changed.includes(f.path)||declaredPaths.has(f.path)){
     try{if(hash(w.read(f.path))!==f.sha256)changedBytes.push(f.path);}
     catch{changedBytes.push(f.path);}
   }
-  return {state:extra.length||unknown.length||changedBytes.length?'review':'mapped',predicted:predicted.tests,
-    observedOnly:extra,unknown,changedBytes,tests:combined.tests,affected:combined.affected};
+  return {state:extra.length||unknown.length||changedBytes.length||unresolved?'review':'mapped',predicted:predicted.tests,
+    declaredOnly:predicted.tests.filter(t=>!inferred.tests.includes(t)),unresolvedDeclarations:unresolved,
+    observedOnly:extra,unknown,changedBytes,tests:combined.tests,affected:combined.affected,
+    validation:{observedTests:observedTests.length,predictedObserved:observedHits.length,
+      observedRecall:observedTests.length?observedHits.length/observedTests.length:null,
+      staticObservedRecall:observedTests.length?observedTests.filter(t=>inferred.tests.includes(t)).length/observedTests.length:null,
+      scope:'Supplied observed edges only; no proof that the dependency graph is complete'}};
 }
 
 export function compareCopies(w,files){

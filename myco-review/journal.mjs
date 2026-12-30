@@ -25,7 +25,9 @@ export function inspectReviews(folder){
     try{
       const result=hub.byId(r.id),identity=fingerprint(hub.identity(r.id));
       let ready=result.state==='recorded',count=null;
-      if(r.tool==='evidence'){
+      if(r.tool==='evidence'&&r.claim===true){
+        ready=result.state==='measured';
+      }else if(r.tool==='evidence'){
         const bytes=w.read(r.file);
         check(hash(bytes)===result.sha256,'Source changed while reading');
         const anchor=Buffer.from(label(r.anchor));

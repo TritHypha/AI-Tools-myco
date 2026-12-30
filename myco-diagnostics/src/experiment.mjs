@@ -22,7 +22,7 @@ function pinned(store,files){
 }
 export function prepare(store,plan){
   need(plan?.schema===1&&text(plan.label)&&text(plan.family),'Expected schema, label and family');
-  need(['fixed-work','fixed-budget'].includes(plan.basis),'Expected fixed-work or fixed-budget');
+  need(['fixed-work','fixed-input','fixed-budget'].includes(plan.basis),'Expected fixed-work, fixed-input or fixed-budget');
   need(['minimise','maximise'].includes(plan.direction),'Expected objective direction');
   need(Number.isSafeInteger(plan.timeoutMs)&&plan.timeoutMs>=100&&plan.timeoutMs<=300000,'Expected timeoutMs from 100 to 300000');
   need(Number.isSafeInteger(plan.repetitions)&&plan.repetitions>=2&&plan.repetitions<=20,'Expected 2 to 20 repetitions');
@@ -97,9 +97,9 @@ export function summary(prepared,rows){
   const cases=[];let controlPairs=0;
   for(const c of plan.cases){
     const data=rows.filter(r=>r.case===c.id);
-    if(plan.basis==='fixed-work'&&data.length){
+    if((plan.basis==='fixed-work'||plan.basis==='fixed-input')&&data.length){
       const first=data[0];
-      if(!Number.isSafeInteger(first.work)||first.work<1||!text(first.signature)||data.some(r=>r.work!==first.work||r.signature!==first.signature||r.value!==first.value))gaps.push('Unequal verified work or results: '+c.id);
+      if(!Number.isSafeInteger(first.work)||first.work<1||!text(first.signature)||data.some(r=>r.work!==first.work||r.signature!==first.signature||(plan.basis==='fixed-work'&&r.value!==first.value)))gaps.push('Unequal verified work or results: '+c.id);
     }
     const trials=[],controls=[],objectives=[];
     for(let repeat=0;repeat<plan.repetitions;repeat++){

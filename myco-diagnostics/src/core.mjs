@@ -95,7 +95,10 @@ export function sample(run,s) {
   if (nn(s.memory_mib)) run.peak=Math.max(run.peak??0,s.memory_mib);
   if (nn(s.processes)) run.processes=Math.max(run.processes??0,s.processes);
   run.elapsed=s.elapsed;
-  if (nn(s.cpu_s)) run.cpu=s.cpu_s-(run.samples[0]?.cpu_s??s.cpu_s);
+  const first=run.samples[0];
+  if (first && nn(first.cpu_s) && nn(s.cpu_s) && s.elapsed>first.elapsed) {
+    run.cpu=s.cpu_s>=first.cpu_s?s.cpu_s-first.cpu_s:null;
+  }
   run.samples.push({elapsed:s.elapsed,cpu_s:s.cpu_s??null,cpu,memory_mib:s.memory_mib??null,
     user_s:nn(s.user_s)?s.user_s:null,kernel_s:nn(s.kernel_s)?s.kernel_s:null,
     throttled_s:nn(s.throttled_s)?s.throttled_s:null,throttles:nn(s.throttles)?s.throttles:null,

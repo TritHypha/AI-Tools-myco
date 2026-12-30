@@ -62,3 +62,7 @@ Run explicitly in a trusted Git project. The command takes up to 100 non-merge c
 ~~~
 
 For non-Git adapters supply JSON with `asOf` in Unix seconds, `halfLifeDays` and `changes` containing unique commit labels, integer time and a files array. Each affected path gets one vote per commit weighted by 2 raised to the negative age in half-lives. Unseen paths retain graph coverage. The score estimates recent activity only. No tests are removed. Refresh by capturing a new alias.
+
+[Research receipt and limitations](research/diagnostics-20261230/followup/README.md)
+
+[Failure reduction and experiment review](docs/engineering-workflow.md) adds optional trusted reduction, generated boundary cases, selected runtime snapshots, observed-file drift checks, observed dependency validation and a combined decision view. Each capability keeps its evidence and unknowns in the selected project.

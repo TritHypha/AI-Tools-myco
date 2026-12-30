@@ -39,6 +39,12 @@ Use trusted commands only. The launcher inherits your environment and does not s
 
 ## Reading the evidence
 
+For a short command, `run` prepares the sampler before starting the worker. Include `--cwd jobs/sample` before `--` to start the command in an existing project subdirectory. Relative paths must stay inside the project with no links. Receipts still belong to the project root. Launch directly in the worker's operating system to measure its process instead of a host launcher. A single sample can show memory but gives no CPU interval. A very short job can still escape sampling.
+
+~~~powershell
+node myco-diagnostics/bin/myco-diagnostics.mjs run PROJECT --cwd jobs/sample --interval 50 -- node task.mjs
+~~~
+
 Open `report.html` in the cache for the latest interactive report. Read `report.md` for ranked diagnoses, `functions.csv` for timings and `runs/RUN.json` for retained observations. The viewer shows local alerts and each issue also has a machine-readable `.alert.json` receipt. One alert summarises failures, captured errors, worker waits of at least two consecutive bins or 100 ms, and CPU quota throttling. Supervisory waits remain separate.
 
 - The default sample interval is 200 ms. Set `--interval 100` for faster work. Sampling can miss short-lived tasks. Memory sums process working sets and may double-count shared pages. Container memory is cgroup usage. CPU is measured from the initial observation and can exceed 100% across cores. Histories compact after 2,048 samples.

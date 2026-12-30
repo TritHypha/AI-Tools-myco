@@ -18,6 +18,7 @@ export const HELP = [
   "Options:",
   "  --root <dir>       Project root (default: current directory)",
   "  --out <dir>        Separate output directory (default: <root>/.docgen)",
+  "  --link-root <dir>  Check absolute file links under this local directory (check only, repeatable)",
   "  --limit <n>        Maximum results (default: 10, maximum: 100)",
   "  --docs             Search existing Markdown documentation only",
   "  --lang <language>  Filter search by language",
@@ -33,7 +34,7 @@ export const HELP = [
 
 function parse(args) {
   const positional = [], opts = {};
-  const values = new Set(["root", "out", "limit", "lang"]);
+  const values = new Set(["root", "out", "limit", "lang", "link-root"]);
   const flags = new Set(["docs", "full", "cached", "rebuild", "ack-docs", "json", "help"]);
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
@@ -45,7 +46,8 @@ function parse(args) {
       if (values.has(key)) {
         const value = eq < 0 ? args[++i] : a.slice(eq + 1);
         if (value === undefined || value === "") throw new Error("missing value for --" + key);
-        opts[key] = value;
+        if (key === "link-root") (opts.linkRoots ??= []).push(value);
+        else opts[key] = value;
       } else if (flags.has(key) && eq < 0) opts[key] = true;
       else throw new Error("unknown option: " + a);
     } else positional.push(a);
@@ -71,7 +73,8 @@ export function main(args, io = { out: (s) => process.stdout.write(s + "\n"), er
     const limit = opts.limit === undefined ? 10 : Number(opts.limit);
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error("--limit must be an integer from 1 to 100");
     if ((opts.rebuild || opts["ack-docs"]) && command !== "build") throw new Error("--rebuild and --ack-docs are only valid with build");
-    const options = { out: opts.out, rebuild: !!opts.rebuild, ackDocs: !!opts["ack-docs"] };
+    if (opts.linkRoots && command !== "check") throw Error("--link-root is only valid with check");
+    const options = { out: opts.out, linkRoots:opts.linkRoots, rebuild: !!opts.rebuild, ackDocs: !!opts["ack-docs"] };
     const printJSON = (v) => io.out(JSON.stringify(v, null, 2));
 
     if (command === "build") {
@@ -92,6 +95,7 @@ export function main(args, io = { out: (s) => process.stdout.write(s + "\n"), er
       if (opts.json) printJSON(r);
       else {
         io.out("docgen check: " + r.files + " files; " + actionable.length + " issues; " + (r.issues.length - actionable.length) + " unchecked links");
+        if (opts.linkRoots) io.out(r.checkedLocalLinks+" local file links checked");
         const ordered = [...actionable, ...r.issues.filter((i) => i.type === "unchecked-link")];
         for (const i of ordered.slice(0, limit)) {
           io.out(i.type + " " + (i.path || ".") + (i.line ? ":" + i.line : "") + (i.target ? " -> " + clip(i.target, 160) : "") + " (" + i.reason + ")");

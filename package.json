@@ -8,9 +8,13 @@
   "bin": {
     "myco": "dist/cli.js",
     "myco-hub": "myco-hub/cli.mjs",
+    "myco-table": "myco-compare/table.mjs",
+    "myco-space": "myco-space/cli.mjs",
     "myco-math": "myco-math/cli.mjs"
   },
   "exports": {
+    "./compare": "./myco-compare/index.mjs",
+    "./space": "./myco-space/index.mjs",
     "./math": "./myco-math/index.mjs",
     "./review": "./myco-review/index.mjs",
     ".": "./dist/index.js"
@@ -28,7 +32,8 @@
     "test:docgen": "npm --prefix docgen test",
     "test:project-cache": "npm --prefix project-cache test",
     "hub": "node myco-hub/cli.mjs",
-    "test:hub": "node --test myco-hub/test/review.test.mjs myco-hub/test/research.test.mjs myco-hub/test/diagnostic-controls.test.mjs myco-hub/test/math.test.mjs myco-hub/test/math-advanced.test.mjs myco-hub/test/hub.test.mjs myco-hub/test/storage.test.mjs myco-hub/test/exit-evidence.test.mjs myco-lab/plan.test.mjs",
+    "test:space": "node --test myco-hub/test/space.test.mjs",
+    "test:hub": "node --test myco-hub/test/space-hub.test.mjs myco-hub/test/claim.test.mjs myco-hub/test/review.test.mjs myco-hub/test/research.test.mjs myco-hub/test/diagnostic-controls.test.mjs myco-hub/test/components.test.mjs myco-hub/test/math.test.mjs myco-hub/test/math-advanced.test.mjs myco-hub/test/investigate.test.mjs myco-hub/test/table-cli.test.mjs myco-hub/test/hub.test.mjs myco-hub/test/storage.test.mjs myco-hub/test/exit-evidence.test.mjs myco-hub/test/diagnostic-liveness.test.mjs myco-hub/test/reduction.test.mjs myco-hub/test/reliability.test.mjs myco-lab/plan.test.mjs myco-hub/test/brief-scope.test.mjs myco-hub/test/matched.test.mjs myco-hub/test/probe-budget.test.mjs",
     "test:all": "node scripts/test-all.mjs",
     "check:vendor": "node myco/scripts/check-vendor.mjs"
   }

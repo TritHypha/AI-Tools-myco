@@ -59,7 +59,7 @@ function validateCache(ctx) {
   }
   for (const s of c.split(/[\\/]/).filter(Boolean)) {
     const n = s.toLowerCase().replace(/[. ]+$/, "");
-    if ([".git", ".myco-hub", ".myco-records", ".myco", ".mycomap", ".docgen", ".lookup-cache", ".lookupcache", ".lookup-cache-pending", ".project-cache-config"].includes(n))
+    if ([".git", ".myco-hub", ".myco-records", ".myco-space", ".myco", ".mycomap", ".docgen", ".lookup-cache", ".lookupcache", ".lookup-cache-pending", ".project-cache-config"].includes(n))
       throw new Error("Cache cannot be inside another app's storage: " + c);
     if (!/^[A-Za-z]:$/.test(s) && ![".project-cache"].includes(n) && secretSegment(s))
       throw new Error("Cache cannot be inside a sensitive directory: " + c);

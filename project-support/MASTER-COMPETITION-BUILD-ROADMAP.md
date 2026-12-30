@@ -1,6 +1,8 @@
 # Master Generic Competition Build Roadmap
 
-**Version 2.10 · 2026-12-30**
+Before adding a maths engine, plugin, cache or viewer, use the [existing capability and readiness check](MATHS-AND-TOOL-READINESS.md). It separates implementation from project activation and controlled use, checks intermediate arithmetic and domain constraints, and records measured speed or context savings within their evidence scope.
+
+**Version 2.11 · 2026-12-30**
 
 **One hypothesis per comparison. Keep an independently verified champion ready at every step.**
 
@@ -31,7 +33,8 @@ The example below starts at `v1.0.0`. A project may instead start at `v0.1.0`; r
 D:\challenges\<app>\
 ├── README.md                       # project overview, current versions, champion, links to every area
 ├── index.html                      # optional local index/dashboard
-├── .gitignore                      # excludes caches and other non-versioned files from Git
+├── .gitignore                      # default exclusions for untracked paths
+├── .myco-space/                    # optional private storage and Git inventory
 ├── .mycoignore                     # excludes caches and restricted data from discovery indexes
 ├── documentation/
 │   └── v1.0.0/
@@ -162,7 +165,7 @@ project_profile:
   knowledge_base: null              # project's knowledge base; none if unavailable
   knowledge_index: null             # entry index for that knowledge base
   search_and_index_tools: []        # search, code mapping, documentation generation, caches
-  index_exclusions: [".mycomap", ".project-cache", ".myco-diagnostics", ".myco-hub", ".myco-records", "other derived caches", "work", "sealed holdout"]
+  index_exclusions: [".mycomap", ".project-cache", ".myco-diagnostics", ".myco-hub", ".myco-records", ".myco-space", "other derived caches", "work", "sealed holdout"]
   index_refresh_policy: "when relevant sources changed or may be stale"
   workbench:                      # optional, local only
     cache_root: null
@@ -199,7 +202,7 @@ project_profile:
 | Workflow skills | `AGENTS` skills collection, including its anti-drift checker |
 | Version control | At most 1 worktree and at most 1 non-main branch |
 | Independent reviewers | Grok and Gemini, or approved human reviewers, consulted separately |
-| Documentation & maths | Context7 for library documentation; Wolfram for symbolic and numerical maths |
+| Documentation and maths | Context7 for library documentation. Use [Myco's local maths and comparison workflow](MATH-AND-COMPARISON-WORKFLOW.md) for supported checks and handoffs. Use Wolfram for approved external symbolic or numerical checks. |
 | Unresolved review attempts | Stop after 5 unresolved attempts and switch to first-principles maths or a local experiment |
 | Implementation languages | `.fungi`, C/C++, Rust, CUDA, SIMD, Go, or Node where permitted |
 
@@ -263,7 +266,8 @@ node "<MYCO_REPO>/myco/dist/cli.js" check "<KB_ROOT>"
 - Refresh with `index` at setup and after relevant sources or knowledge-base records change. Search also refreshes automatically unless `--no-refresh` is given.
 - In a Git repository, Myco also searches local branches and worktrees by default. `--no-branches` limits the search to the working tree. Read the coverage summary for skipped or unreadable files.
 - Myco writes its index and search results into `<PROJECT_ROOT>/.myco/` (or the corresponding directory under `<KB_ROOT>`). For a strictly read-only directory, use direct `git grep` or `rg`.
-- **Never index `.mycomap` or `.project-cache` directories**, or any other derived cache (`.myco`, `.docgen`, `.lookup-cache`, `.lookupcache`, `.project-cache-config`, `.myco-diagnostics`), and never commit them. Exclude `.myco-hub/` and the private durable stores `.myco-records/` and `.lookup-cache-pending/`. Verify exclusions in actual index manifests and preserve original records and diagnostic receipts before cleanup.
+- Use the [Myco Space review](MYCO-SPACE-REVIEW.md) before reclaiming space or preparing a package. Verify the recovery path for ignored tools and the sharing scope for eligible source files. Record any difference between the preview and the actual Git index.
+- **Never index `.mycomap` or `.project-cache` directories**, or any other derived cache (`.myco`, `.docgen`, `.lookup-cache`, `.lookupcache`, `.project-cache-config`, `.myco-diagnostics`), and never commit them. Exclude `.myco-hub/`, `.myco-space/` and the private durable stores `.myco-records/` and `.lookup-cache-pending/`. Verify exclusions in actual index manifests and preserve original records and diagnostic receipts before cleanup.
 
 ### 1B.3 project-cache — compact shared project information
 
@@ -354,6 +358,8 @@ Use the [Hub and Review workflow](MYCO-REVIEW-WORKFLOW.md) to inspect selected p
 
 When replay changes, identify which component changed before replacing a baseline. Preserve historical pins. Keep local audit details private and preview the limited summary before an authorised handoff.
 
+Before a long trial, decide [which observations can be reused](SAVED-TRACE-REVIEW.md). Reproduce the original result and reject a deliberate fault. If a decision changes later inputs or state, regenerate them from the first affected step. Keep timing and packaging claims tied to the actual implementation.
+
 ## 2. Lifecycle, Repeat Loops & Diagnostic Loop-Back Triggers
 
 ```mermaid
@@ -399,6 +405,7 @@ flowchart TD
 |---|---|---|
 | A failed check, or a simple or hand-checked case, contradicts a score | **B00, B03, B04 & B14** | Investigate **both the checker and the current champion** (and the candidate). Triangulate the example, specification, checker, and implementations; do not assume either the checker or the champion is right. Freeze promotion while the discrepancy is unresolved. If either the champion or the checker may be invalid, start **Champion Quarantine** (Section 3). |
 | A high local score fails to repeat or vanishes on unseen cases | **B04, B08v & B17** | Check noise floor, split leakage, and tuning exposure; demote leaked validation data to regression material. |
+| A local win becomes a loss on the judge | **B12 & B17** | [Check the ranking reversal](RELEASE-AND-SCORING.md#when-the-ranking-reverses). Match reference IDs, denominators, release bytes, placements and host before projecting points. |
 | A plugin or integration is slower than its published benchmark | **B05, B06 & B09** | Measure startup, marshaling, and transfer overhead before building a bespoke replacement. |
 | Short runs pass, but long runs slow down or drift | **B10, B15** | Audit retained memory, cache eviction, queues, checkpoints, and thermal throttling. |
 | More workers look faster, but finish less *valid* work | **B04, B11** | Compare total valid output including waits, contention, sync, and failed retries. |
@@ -725,9 +732,12 @@ Each improvement cycle that changes a frozen app starts a new `apps/<version>/` 
 
 #### Build 12 · Component Interactions, Calibration & Competitor Benchmarking *(Repeatable)*
 **Critical change:** Verify how promoted changes interact together, calibrate decision thresholds, and benchmark against public baselines.
+- [ ] For a switch between methods, verify the decision signal comes from the same source at discovery and deployment. Check boundary cases, freeze the rule and compare against each simpler method on separate cases. [Worked example](SAVED-TRACE-REVIEW.md#worked-example)
+- [ ] When targeting a different processor, pin the supported instruction set and vary compiler tuning separately. [Check transfer](BENCHMARK-TRANSFER.md) on each available host. For interoperable formats, have each implementation read the other's output.
 - [ ] **4-arm interaction test:** Never assume two individual wins compose cleanly. Compare `Baseline`, `A only`, `B only`, and `A + B` on identical cases at matched total budget. Run leave-one-out / donor-slot ablations on fresh inputs. A planned test of complementary changes is allowed even if neither has won alone; treat the interaction itself as the hypothesis. Admit combinations only when they beat every simpler subset within reliability and cost caps.
 - [ ] **Calibration & decision policy:** Fit thresholds, stopping rules, or review budgets on development data for the real release objective; report useful positives and coverage at the fixed error budget in every subgroup, carrying abstentions into release checks.
 - [ ] **Competitor comparison:** Run the strongest eligible reproducible public baseline on the exact same inputs and scoring budget where feasible. Strictly separate published scores measured on other datasets, splits, or grading rules from this project's measured rank.
+- [ ] For rank-based points, [work back from the last scoring place](RELEASE-AND-SCORING.md#work-backwards-from-the-last-scoring-place). Check attainable totals against the time and authority available. Distinguish the throughput increase from the equivalent time reduction.
 - **Exit evidence:** Ablation & interaction matrix, per-group calibration curve, and matched public-baseline comparison table.
 
 ---
@@ -790,6 +800,7 @@ Each improvement cycle that changes a frozen app starts a new `apps/<version>/` 
 - [ ] Build/unpack the exact submission archive in a **clean checkout/directory** with pinned dependencies and run the timed entry point through the official competition interface under judge-like limits.
 - [ ] Audit the archive manifest: verify zero private inputs, credentials, local paths, generated caches, or unrelated files; check file names, encoding, package size, licences, and required credits/disclosures.
 - [ ] Verify the **fallback archive** also runs cleanly from scratch.
+- [ ] [Measure the actual export](RELEASE-AND-SCORING.md#check-the-exact-payload) under each applicable size rule. Recheck disclosure, correctness and whole-call performance after isolating or compacting an entry.
 - [ ] Run the full applicable audit for the release candidate, including the project profile's version-control policy, and confirm no Champion Quarantine remains open.
 - **Exit evidence:** Clean-room replay receipt, independent review notes tied to revision, verified archive SHA-256 hash, and tested fallback.
 
@@ -800,6 +811,7 @@ Each improvement cycle that changes a frozen app starts a new `apps/<version>/` 
 - [ ] Run the **sealed holdout ONCE** through the normal entry point with **zero post-hoc tuning**. Record the complete receipt: **local measured (official formula)** score, per-group scores, denominators, independent-unit uncertainty, failures, and abstentions. Leave the **official** score empty until the organiser or platform returns a result.
 - [ ] If the sealed holdout fails, apply the failure policy defined in B00: record the failed release, demote the used cases to regression data, and do not tune and rerun against the same holdout as if it were still sealed. Investigate both the checker and the champion.
 - [ ] Verify authority, current rules, deadline/time zone, remaining submission quota, eligibility, and exact package checksum. Stop immediately if any required check is missing.
+- [ ] [Reconcile each attempt](RELEASE-AND-SCORING.md#reconcile-each-attempt) with the platform record. An unreadable reply leaves the outcome unknown. Record rank, credited points and publication independently of acceptance.
 - [ ] **Obtain explicit owner approval** at the external submission boundary. Submit the frozen archive once, save the platform acknowledgement, and **wait for terminal status** before interpreting the result or considering any retry. Confirm the package is not quarantined. Keep enough reserve time to substitute the verified fallback if needed.
 - [ ] Record any score returned by the competition organiser or platform as **`official`**, with its source and time. Compare it against local measured/projected expectations; archive receipts, disproofs, and decision boundaries; ingest reusable R&D into the configured knowledge base (only where supporting current R&D).
 - [ ] **Close out R&D registration:** Confirm every new finding from the project, including lessons from the sealed holdout and submission, is registered under Section 4.3 (supporting an existing RD, or a new RD only when it supports current R&D), with primary sources, verification scripts, and maths captured, and that every build record has its `notes`, `issues_occurred`, and `changes_made` completed.
@@ -1154,3 +1166,5 @@ Search each keyword separately. `idempot` and `falsif` are word stems: use subst
 | **2.8** | **2026-12-30** | Added the generic eligibility, execution and output contribution check, with a manual checklist and optional offline JSON checker. |
 | **2.9** | **2026-12-30** | Linked workbench 0.3 execution evidence, independent result verification, serial controlled comparisons and retained experiment receipts. |
 | **2.10** | **2026-12-30** | Added research-only decisions, a keyword guide, Hub and Review checks, private record handling and comparison controls. |
+| **2.11** | **2026-12-30** | Added checks for attainable points, reversed rankings, final export size and uncertain submission outcomes. |
+| **2.11 supplement** | **2026-12-30** | Added controlled replay, incumbent comparisons, portable CPU tuning checks and a worked example of a ranking reversal. |

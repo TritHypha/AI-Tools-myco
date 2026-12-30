@@ -152,3 +152,23 @@ test('runnable example has normal negative and boundary cases; HTTP keeps observ
   assert.match(html,/async function experimentView/);assert.match(html,/First gap or contradiction/);
   assert.equal((await fetch(url+'/experiments',{method:'POST'})).status,403);
 });
+
+test('fixed-input permits an objective change only with identical independently verified work and output',async t=>{
+  const {store,plan}=fixture(t);
+  const writeWorker=(name,cost)=>fs.writeFileSync(path.join(store.root,name),`import fs from 'node:fs';const x=JSON.parse(fs.readFileSync(process.argv[2]));console.log(JSON.stringify({answer:x.toSorted(),work:x.length,claimedCost:0,payload:'x'.repeat(${cost})}));`);
+  writeWorker('baseline-cost.mjs',90);writeWorker('candidate-cost.mjs',80);
+  fs.writeFileSync(path.join(store.root,'verify-cost.mjs'),`import fs from 'node:fs';const a=JSON.parse(fs.readFileSync(process.argv[2]));const b=JSON.parse(fs.readFileSync(process.argv[3]));console.log(JSON.stringify({valid:JSON.stringify(b.answer)===JSON.stringify(a.toSorted()),value:Buffer.byteLength(b.payload),signature:JSON.stringify(b.answer),work:a.length}));`);
+  const job=file=>({command:[process.execPath,file],files:{[file]:sha(fs.readFileSync(path.join(store.root,file)))}});
+  plan.variants={baseline:job('baseline-cost.mjs'),candidate:job('candidate-cost.mjs')};plan.verifier=job('verify-cost.mjs');plan.basis='fixed-input';
+  const run=await experiment(store,plan);
+  assert.equal(run.state,'finished',JSON.stringify(run.issues));
+  assert.equal(run.experiment.summary.eligible,true);
+  assert.equal(run.experiment.summary.cases[0].objectiveDifference,10);
+  const original=run.experiment.rows;
+  for(const field of ['work','signature']){
+    const altered=structuredClone(original);altered.find(r=>r.variant==='candidate')[field]=field==='work'?99:'wrong';
+    assert.equal(summary(run.experiment.prepared,altered).eligible,false,field);
+  }
+  const old=structuredClone(run.experiment.prepared);old.plan.basis='fixed-work';
+  assert.equal(summary(old,original).eligible,false,'fixed-work equality is preserved');
+});

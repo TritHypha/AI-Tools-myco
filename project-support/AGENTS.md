@@ -8,6 +8,8 @@ Use the [everyday checklist](EVERYDAY-BUILD-CHECKLIST.md) during a session and t
 2. For new work, capture the task and source inventory first. For a resumed project, verify the baseline manifest and identify what changed. Preserve frozen packages and record gaps in the current notes.
 3. Choose one decision. Define what result would change it, which control should fail, the time budget and how to return to the verified baseline. Skip irrelevant checks with a reason.
 
+Before proposing another plugin, calculator or viewer, apply the [maths and tool readiness check](MATHS-AND-TOOL-READINESS.md). Inspect current capabilities and project configuration. Separate present, configured, exercised, controlled and integrated evidence. Keep skipped optional checks unknown. Use existing compact results, intermediate checks and project formula adapters where they fit; verify actual time or token savings before claiming them.
+
 ## Research and reproducibility
 
 For a research-only session, use the [search guide](RD-SEARCH-GUIDE.md) and record what the evidence changes. Finish with a sourced answer, a counterexample or a precise open question. A new build is optional.
@@ -23,6 +25,8 @@ Use the [project review workflow](MYCO-REVIEW-WORKFLOW.md) to inspect existing d
 Use the [path coverage check](PATH-COVERAGE-CHECK.md) for any conditional behaviour. Identify the rule independently of the code being tested. Include a case that must run the feature and a control that must skip it where applicable. Trace normal selection, completion and use of the output. If the workload could never qualify, record a coverage gap. Keep project-specific thresholds and case records in the project.
 
 ## Diagnose before deciding
+
+Before repeating an expensive run, check whether [saved observations](SAVED-TRACE-REVIEW.md) can answer a narrower question. Reproduce each original result, reject a planted fault and compare the proposed change against both the original control and the strongest applicable incumbent. Regenerate any later inputs affected by the changed decision. A replay can justify holding a change or scheduling a live test. Keep live performance and release claims tied to the assembled application.
 
 Use the [roadmap diagnostic checks](MASTER-COMPETITION-BUILD-ROADMAP.md#diagnostic-checks-before-a-decision) when a result is surprising or evidence is incomplete. Match the workbench project, workload and source digest. A manifest check establishes file integrity only. Account separately for missing modules, loaded functions with no observed calls and failed traces.
 
@@ -42,7 +46,11 @@ For a shared change, open the [comparison by workload family](MASTER-COMPETITION
 
 For a [saved profile](MASTER-COMPETITION-BUILD-ROADMAP.md#1b7-read-a-local-diagnostics-receipt), distinguish a direct probe from normal selection. [Trace the first missing step](MASTER-COMPETITION-BUILD-ROADMAP.md#trace-a-change-from-input-to-saved-output) before crediting a change with the result. Check the raw case IDs before grouping them. A duplicate can hide a missing result.
 
+For cleanup, repository setup or packaging, use the [Myco Space review](MYCO-SPACE-REVIEW.md). Check whether each file can be recovered and whether it could be shared. An ignore rule answers neither question on its own.
+
 ## Leave a usable receipt
+
+For a scored release, use the [release and scoring guide](RELEASE-AND-SCORING.md). Check the exact export, reconcile each attempt and record acceptance, rank and points independently. If local and official rankings disagree, suspend point predictions until a controlled comparison explains the difference.
 
 Use the active project’s own evidence index or research receipt. For a portable snapshot, keep originals with their digests, supply relative links in a separate reading copy, and verify it from another directory. Private snapshots are local and need their own backup. Check the date and package before applying a historical decision.
 

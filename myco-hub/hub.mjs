@@ -1,5 +1,6 @@
 import {summary} from '../myco-context/private.mjs';
 import {trace,fingerprint} from './identity.mjs';
+import {observedWorkspace} from './snapshot.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {modules} from './registry.mjs';
@@ -19,7 +20,7 @@ export function init(folder){
   return {project:w.root,records,cache,modules:Object.keys(modules)};
 }
 export function load(folder){
-  const w=workspace(folder);
+  const w=observedWorkspace(workspace(folder));
   const config=w.json(records+'/project.json');
   check(config.schema===1 && Array.isArray(config.records),'Expected schema 1 and records array');
   const name=label(config.name);
@@ -34,8 +35,13 @@ export function load(folder){
     return entries.get(key);
   }
   const identities=new Map();
+  let operationDepth=0;
   function identity(key){byId(key);return identities.get(key);}
   function byId(key,tool){
+    const boundary=operationDepth===0;
+    if(boundary)w.verify();
+    operationDepth++;
+    try{
     const r=source(key);
     check(!tool||tool===r.tool,'Incorrect record type');
     check(!pending.has(key),'Circular dependency at '+key);
@@ -43,10 +49,13 @@ export function load(folder){
       pending.add(key);
       try {results.set(key,trace(w,source,byId,modules,identities)(r));} finally {pending.delete(key);}
     }
-    return results.get(key);
+    if(boundary)w.verify();return results.get(key);
+    }finally{operationDepth--;}
   }
   function report(write=false){
     const rows=[];
+    w.verify();operationDepth++;
+    try{
     for(const r of entries.values()){
       let result;
       try {result=byId(r.id);}
@@ -55,10 +64,13 @@ export function load(folder){
       if(r.tool==='context' && result.state!=='error') row.share=summary({source,byId},r.id);
       rows.push(row);
     }
+    }finally{operationDepth--;}
     const tools=Object.entries(modules).map(([key,m])=>({key,title:m.title}));
+    w.verify();
     if(write) for(const {key} of tools)
       w.save(cache+'/'+key,'latest.json',{schema:1,name,rows:rows.filter(r=>r.tool===key)});
-    return {schema:1,name,tools,rows};
+    const snapshot=w.verify();
+    return {schema:1,name,tools,rows,snapshot};
   }
   function pin(key,alias){
     const result=byId(key);

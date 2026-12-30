@@ -1,5 +1,7 @@
 # Myco Hub
 
+[Failure reduction and experiment review](docs/engineering-workflow.md) adds optional CLI reduction, boundary fixtures and selected runtime snapshots, with observed-file drift checks and a combined browser review. Project adapters own the rules and expected outcomes. Trusted child-process reduction requires Node 24 or newer.
+
 One local CLI and read-only browser workbench for independent projects. Requires Node.js 20+ and the sibling module folders. No install or AI account required. Use a trusted local project directory. All commands below run from the combined repository root.
 
 See [engineering records and replay](ENGINEERING.md) for computational identities, stale decisions, paired fixtures, limited context export and Git history ranking.
@@ -47,6 +49,8 @@ For a briefing tied to a particular build or workload, use [scoped Diagnostics r
 
 Use unique lowercase IDs starting with a letter. Digits, underscores and hyphens are allowed. Keep project-specific fields in your records. No commands or plugin filenames are evaluated from them.
 
+Use [claim coverage](../myco-evidence/README.md) to report support, labels, decisions and conditional accuracy with pinned artifacts. Diagnostics displays it under Experiments. The same guide describes optional public sources in shareable context summaries.
+
 | Module | What the initial implementation does |
 |---|---|
 | [Evidence](../myco-evidence/index.mjs) | Check a lowercase SHA-256 and first literal anchor line in a UTF-8 file. Set `unique: true` to reject duplicate matches and get a zero-based UTF-8 byte range `[startByte,endByte)` plus a one-based line. A located passage still needs review. |
@@ -55,7 +59,7 @@ Use unique lowercase IDs starting with a letter. Digits, underscores and hyphens
 | [Mutation](../myco-mutation/index.mjs) | Replace fields in in-memory copies of evidence, math, numerics or lab inputs. Check the specified rejection reason. Evaluator errors mark the trial as undetected and keep later trials visible. Malformed trial definitions still reject the record. Does not edit source code. |
 | [Replay](../myco-replay/index.mjs) | Check current computation fingerprints, output-only legacy pins or a historical failure and repair pair. Use `node myco-hub/cli.mjs pin PROJECT ID ALIAS` before referencing the alias. This detects result changes, without rebuilding an environment. |
 | [Impact](../myco-impact/index.mjs) | Compute transitive dependants and affected tests from supplied consumer/dependency pairs. Graph completeness depends on your adapter. |
-| [Compare](../myco-compare/index.mjs) | Compare byte hashes and sets of trimmed nonempty UTF-8 lines. Order and multiplicity affect hashes only. |
+| [Compare](../myco-compare/README.md) | Compare files or check a table of measurements against one baseline or paired values. Request a summary, one row or an offline HTML report. |
 | [Research](../myco-research/index.mjs) | Rank questions by impact times uncertainty divided by cost. All three are subjective integer ratings from 1 to 5. |
 | [Math](../myco-math/README.md) | Check exact rational calculations step by step, inspect mismatches and retrieve compact local results. |
 | [Numerics](../myco-numerics/index.mjs) | Compare plain decimal strings with exact integer scaling and inclusive absolute tolerance. Difference is differenceUnits times ten to the negative scale. No scientific notation. |
@@ -67,6 +71,8 @@ The trusted JS runner checks that both implementations return equivalent values 
 
 Diagnostics observations include `exitEvidence` and `issueCount`. A watch records its end reason but cannot establish the target exit. A directly launched `run` can report a recorded exit code or signal. Other modes and incomplete or invalid exit fields remain unobserved. Profile exit values can also reflect a missing trace. These fields do not validate an output or prove that a job completed successfully. Older receipts remain readable, with missing issue counts reported as unknown.
 
+Optional [checkpoint and process-observation evidence](docs/diagnostic-liveness.md) marks stale, missing, future or mismatched snapshots for review. It describes supplied observations only; it does not check current processes or infer exits.
+
 ### Lab case coverage
 
 Use an optional [case plan](../myco-lab/CASE-PLAN.md) to detect dropped cases, substitutions and missing orders. Lab withholds incomplete scores and flags opposite directions across family medians. Legacy records keep their previous output.
@@ -76,3 +82,31 @@ Use an optional [case plan](../myco-lab/CASE-PLAN.md) to detect dropped cases, s
 Use `node myco-hub/cli.mjs show PROJECT ID` to inspect a record. A project adapter translates its own facts to schema 1. Add shared modules as reviewed sibling folders exporting title and analyze, register them in [registry](registry.mjs), and include test fixtures. Read files with the supplied read/json helpers. Use byId to evaluate dependencies. Preserve existing record formats and add migration tests for any schema change.
 
 Run `npm run test:hub`. See [review prompt](../project-support/MYCO-HUB-REVIEW-PROMPT.md) and [development roadmap](ROADMAP.md).
+
+[Optional component checks](../myco-numerics/README.md) flag changed inputs even when a reported total passes.
+
+## Cross-project investigation
+
+Run `node myco-hub/cli.mjs investigate PROJECT request.json` with a project-relative JSON file. Read the output or the replaceable project cache at `.myco-hub/investigate/latest.json`. Keep the request under project control as the history. Each top-level field is optional. This command works independently of the running viewer.
+
+~~~json
+{
+  "research":{
+    "query":"sample A.1",
+    "features":["dual check","visual feedback"],
+    "sources":[{"key":"paper-p4","family":"original","text":"Sample A.1","inspected":true,"primary":true,"assessment":"supports","priorFeatures":["dual check"]}],
+    "history":[{"thread":"review-1","claim":"new method","reply":"See page four","verdict":"disagrees","source":"paper-p4"}]
+  },
+  "rounding":{"actual":"1.255","expected":"1.26","tolerance":"0","places":[1,2,3]},
+  "product":{"left":"3","right":"4","total":"12"},
+  "versions":[{"version":"first","file":"a.txt"},{"version":"second","file":"b.txt"}]
+}
+~~~
+
+Add a replay record ID under "replay" to explain changed identity categories. The explanations are next checks, not root cause findings. Versions follow supplied order and compare byte lengths and hashes. Rounding uses half to even on the actual value only. Product assumes exact nonzero multiplication and tests a half/double pair.
+
+Use supports, contradicts or unknown for each source and agrees, disagrees, partial or unresolved for history. Family labels and feature mappings are reviewer declarations. Only full token matches from inspected primary sources count toward support. Inspect conflicts manually. Coverage cannot prove truth, source independence or novelty. Keep private discussion details local.
+
+## Storage and Git
+
+Open **Storage & Git** for the [Myco Space](../myco-space/README.md) snapshot. Use the scanner CLI to refresh it. The Hub reads the most recently completed generation and exposes paths only in a separate local details view. Check the age, skipped paths, comparison scope and release check before using the numbers. The ordinary report and public export remain separate. An older Hub process must be relaunched to load the panel.

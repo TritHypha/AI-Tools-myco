@@ -162,6 +162,26 @@ test("reports broken links and persistent stale documentation without writing", 
   assert.ok(!check(f.root).issues.some((i) => i.type === "stale-doc"));
 });
 
+test("local link checks stay inside explicit directories and never follow redirects", t => {
+  const f = fixture(t);
+  const dir = path.join(f.base, "references");
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, "report.txt"), "ok");
+  fs.symlinkSync(f.root, path.join(dir, "redirect"), process.platform === "win32" ? "junction" : "dir");
+  const base = new URL("file:///").href;
+  const prefix = process.platform === "win32" ? "/" + dir.replaceAll("\\","/") : base.slice(0,-1)+dir;
+  f.put("references.md", ["report.txt","missing.txt","redirect/README.md",".env","report.txt#part","../outside"]
+    .map(name=>"[ref]("+encodeURI(prefix+"/"+name)+")").join("\n"));
+  build(f.root);
+  const issues = opts => check(f.root, opts).issues.filter(x => x.path === "references.md");
+  assert.equal(issues().filter(x=>x.type==="unchecked-link").length,6);
+  const checked = issues({linkRoots:[dir]});
+  assert.equal(checked.filter(x=>x.type==="unchecked-link").length,4);
+  assert.deepEqual(checked.filter(x=>x.type==="broken-link").map(x=>x.target),[encodeURI(prefix+"/missing.txt")]);
+  const cli=f.cli("check",f.root,"--link-root",dir,"--json");
+  assert.equal(JSON.parse(cli.stdout).checkedLocalLinks,2);
+});
+
 test("excludes secrets, caches, and symbolic links", (t) => {
   const f = fixture(t);
   const secret = "DO_NOT_INDEX_THIS_CONTENT";

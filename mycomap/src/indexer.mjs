@@ -8,14 +8,14 @@ import * as path from "node:path";
 import { isProjectCacheLocation, excludedLocations, within } from "../../project-cache/src/exclusions.mjs";
 import { parseFile } from "./parser.mjs";
 import { archiveDirFor, classifyFile } from "./classifier.mjs";
-import { buildGraph } from "./graph.mjs";
+import { buildGraph, LINKS_FILE } from "./graph.mjs";
 import { CATEGORIES, CATEGORY_MAP } from "./taxonomy.mjs";
 import { discoverPlanes, readBranchPlane, walkDiskPlane } from "./planes.mjs";
 import { DEFAULT_MAX_FILE_BYTES, isInsideRoot, looksBinaryBuffer, secretSkipReason, isCachePath, SKIP_DIRS, toPosix, sha256Hex } from "./security.mjs";
 import { assertCachePath, atomicWrite, commitWrite, ensureCache, publishWrites, savedSettings, stageWrite, validToken, withCacheLock } from "./cache.mjs";
 
 export const SCHEMA_VERSION = 6; // 6: named .fungi imports and host file wiring
-export const CLASSIFICATION_REVISION = 2; // 2: quoted deprecation examples are not file-level deprecation
+export const CLASSIFICATION_REVISION = 3; // Rebuild relations for opt-in project declarations.
 export const INDEX_DIR_NAME = ".mycomap";
 
 function needsReclassification(prevTarget, prev) {
@@ -150,6 +150,7 @@ export async function indexDiskTarget(planeInfo, prevTarget, opts) {
   }
 
   const records = [];
+  let declarations;
   let reused = 0;
   let reparsed = 0;
   let rootReal = null;
@@ -162,7 +163,7 @@ export async function indexDiskTarget(planeInfo, prevTarget, opts) {
     }
     const prev = prevByPath.get(entry.path);
     if (
-      prev &&
+      prev && entry.path !== LINKS_FILE &&
       !opts.deep &&
       prev.size === entry.size &&
       prev.mtimeMs === entry.mtimeMs &&
@@ -191,6 +192,7 @@ export async function indexDiskTarget(planeInfo, prevTarget, opts) {
     }
 
     const hash = sha256Hex(buf);
+    if (entry.path === LINKS_FILE) declarations = buf.toString("utf8");
     if (prev && !opts.deep && prev.sha256 === hash && !needsReclassification(prevTarget, prev)) {
       prev.mtimeMs = entry.mtimeMs;
       if (entry.ctimeMs != null) prev.ctimeMs = entry.ctimeMs;
@@ -213,7 +215,7 @@ export async function indexDiskTarget(planeInfo, prevTarget, opts) {
     if (!currentPaths.has(p)) removed++;
   }
 
-  const graphStats = buildGraph(records);
+  const graphStats = buildGraph(records, declarations);
 
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -255,6 +257,7 @@ export async function indexBranchTarget(gitTop, planeInfo, prevTarget, opts) {
 
   const prevByPath = new Map((prevTarget?.files || []).map((f) => [f.path, f]));
   const records = [];
+  let declarations;
   let reused = 0;
   let reparsed = 0;
 
@@ -264,6 +267,7 @@ export async function indexBranchTarget(gitTop, planeInfo, prevTarget, opts) {
       reparsed++;
       return;
     }
+    if (blob.path === LINKS_FILE) declarations = blob.content;
     const prev = prevByPath.get(blob.path);
     if (prev && !opts.deep && prev.sha256 === blob.sha256 && !needsReclassification(prevTarget, prev)) {
       records.push(prev);
@@ -311,7 +315,7 @@ export async function indexBranchTarget(gitTop, planeInfo, prevTarget, opts) {
     if (!currentPaths.has(p)) removed++;
   }
 
-  const graphStats = buildGraph(records);
+  const graphStats = buildGraph(records, declarations);
 
   return {
     schemaVersion: SCHEMA_VERSION,

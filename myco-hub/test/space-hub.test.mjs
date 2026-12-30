@@ -1,0 +1,37 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {init} from '../hub.mjs';
+import {serve} from '../server.mjs';
+import {scan} from '../../myco-space/index.mjs';
+
+test('private Hub endpoint reads completed storage without scanning or publishing names',async t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'hub-space-'));
+ t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+ init(root);
+ const server=await serve(root);
+ t.after(()=>server.close());
+ const get=(suffix,opts)=>fetch('http://127.0.0.1:'+server.address().port+suffix,opts);
+ assert.equal((await (await get('/space')).json()).status,'missing');
+ const dir=path.join(root,'.myco-space');
+ assert.equal(fs.existsSync(dir),false);
+ const before=await (await get('/report')).json();
+ fs.writeFileSync(path.join(root,'never-export.tmp'),'private example');
+ const report=scan(root);
+ fs.writeFileSync(path.join(dir,'index.html'),'<script>unsafe()</script>');
+ fs.writeFileSync(path.join(root,'added-later'),'another');
+ const storage=await (await get('/space')).json();
+ assert.equal(storage.generated,report.generated);
+ assert.equal(storage.totals.all.count,report.files.length);
+ assert.ok(!JSON.stringify(storage).includes('never-export'));
+ const after=await (await get('/report')).json();
+ assert.deepEqual(Object.keys(after),Object.keys(before));
+ assert.ok(!JSON.stringify(after).includes('never-export'));
+ assert.equal((await get('/space',{method:'POST'})).status,403);
+ assert.equal((await get('/space/details',{headers:{origin:'https://example.com'}})).status,403);
+ const details=await get('/space/details');
+ assert.match(details.headers.get('content-security-policy'),/sandbox/);
+ assert.ok(!(await details.text()).includes('unsafe()'));
+});

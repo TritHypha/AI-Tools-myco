@@ -1,12 +1,13 @@
 # Everyday Build Checklist
 
-**Version 2.10** | [Shared operating guide](AGENTS.md) · [Master Generic Competition Build Roadmap](MASTER-COMPETITION-BUILD-ROADMAP.md) · Use the project's Configurable Project Profile.
+**Version 2.11** | [Shared operating guide](AGENTS.md) · [Master Generic Competition Build Roadmap](MASTER-COMPETITION-BUILD-ROADMAP.md) · Use the project's Configurable Project Profile.
 
 For research-only work, start with the [search guide](RD-SEARCH-GUIDE.md). Save sources, counterevidence and the next decision. Apply the implementation checks only if the research leads to a change.
 
 ## Start here — every project
 
 - [ ] **Resume safely.** Read local instructions, active holds and the last receipt. Confirm the project and track. Verify existing task records before repeating setup.
+- [ ] **Check existing tools before adding one.** Use the [maths and readiness guide](MATHS-AND-TOOL-READINESS.md). Separate implementation, project configuration and tested integration. Check intermediates with independent expectations; keep skipped engines unknown and measure bytes, tokens and elapsed time separately.
 - [ ] **Folder:** Keep everything in `D:\challenges\<app>\`: root `README.md`, optional `index.html`, `documentation/<version>/`, `rules/`, `notes/`, `apps/<version>/`, `exports/<version>/`, `sources/`, and `work/` ([master 0.2](MASTER-COMPETITION-BUILD-ROADMAP.md#02-standard-project-folder-layout)). Never index or commit `.mycomap` or `.project-cache`.
 - [ ] **First job:** Download and document the task before writing app code or exploring ideas: live rules → `rules/`; pages, attachments, datasets, and videos with full transcripts and timestamped screenshots → `sources/`, with `inventory.md` and verified `SHA256SUMS.txt`; verified `TASK.md` and `Task-and-Inventory.md` → `documentation/<version>/`.
 - [ ] **Balance:** Default ~70% building/verification, ~30% R&D. After a bounded KB search and feasibility check, build the first app and independent checker; then alternate time-limited R&D sprints with versioned builds. Keep frozen versions intact for comparison and rollback ([master 0.3](MASTER-COMPETITION-BUILD-ROADMAP.md#03-balance-between-building-the-first-app-and-doing-rd)).
@@ -18,6 +19,7 @@ For research-only work, start with the [search guide](RD-SEARCH-GUIDE.md). Save 
 - [ ] **Define:** One hypothesis and one lever per comparison; predeclare controls, threshold, falsifier and budget. A build may contain several isolated comparisons.
 - [ ] **Compare:** Identical inputs and full end-to-end budgets; vary input, memory position and binary layout independently for timings.
 - [ ] **Verify:** Test the falsifier and relevant regressions; changed critical checks must reject a known-wrong case for the expected reason. Keep the sealed holdout untouched.
+- [ ] **Check maths and output size when relevant.** Verify components and expected cases independently. Measure the handoff formats, and check repeated and unique workloads separately before making a caching claim. [Maths and comparison workflow](MATH-AND-COMPARISON-WORKFLOW.md)
 - [ ] **Could the workload exercise the change?** Apply the [generic path coverage check](PATH-COVERAGE-CHECK.md) to conditional features. Record the rule, an eligible case, a negative control where applicable, the first missed step and which result survived. Hold claims that rely only on a direct probe or an ineligible workload.
 - [ ] **Check the evidence.** Match the workload and digest to the target. Review worker exits, fallback use and missing coverage. Apply the relevant [diagnostic checks](MASTER-COMPETITION-BUILD-ROADMAP.md#diagnostic-checks-before-a-decision).
 - [ ] **Record:** Validity, benefit, the three outcomes below, reopen condition and next step.
@@ -26,6 +28,10 @@ For research-only work, start with the [search guide](RD-SEARCH-GUIDE.md). Save 
 - [ ] **Register new R&D:** New finding supporting current R&D: existing RD or new RD; sources, checks, maths; log in configured register/KB.
 
 ## When comparing builds or using a workbench
+
+- [ ] Before a costly rerun, check [whether saved observations are reusable](SAVED-TRACE-REVIEW.md). Reproduce each original, match event order and state, and reject a deliberate fault. Label replay and live measurements separately.
+- [ ] Compare with the original control and the strongest applicable incumbent. Freeze the rule, inputs available at decision time and acceptance limits before checking separate cases. Report the worst reversal even when the total improves.
+- [ ] If the [winner changes on another host](BENCHMARK-TRANSFER.md), pause decisions based on local rank. Recalculate using each raw rate and baseline. Compare the exact exports on independent hardware where available.
 
 - [ ] Use the [project review workflow](MYCO-REVIEW-WORKFLOW.md) where available. Inspect the plan for missing or substituted cases, verify equal output across execution orders and check a distinct receipt for each worker run. Keep unresolved differences visible.
 - [ ] Back up `.myco-records/` privately. Exclude it and `.myco-hub/` from indexes and releases. Review the limited summary before sharing.
@@ -45,11 +51,19 @@ See [workbench evidence and family decisions](MASTER-COMPETITION-BUILD-ROADMAP.m
 
 | Run this check | When |
 |---|---|
+| [Review storage and Git exclusions](MYCO-SPACE-REVIEW.md). Check recovery, skipped paths, tracked matches and the actual package manifest. | Disk pressure, cleanup, repository setup, ignore changes or release preparation |
 | Refresh indexes; review plugins/dependencies | Relevant sources or dependencies changed, or a new capability is needed |
 | External independent review | An unresolved question could change the decision |
 | Branch/worktree audit; recovery/endurance | Version-control state changed; workload, project profile or risk requires it |
 | Full mutation suite and audit | Release candidate or major architectural shift |
 | Workbench and recovery review | Long-running work, interrupted observation, or material risk. Check the project, port and an actual capture. Preserve checkpoints, logs and the original deadline before recovery. |
+
+## Before a scored release
+
+- [ ] Check the [last scoring place and remaining time](RELEASE-AND-SCORING.md#work-backwards-from-the-last-scoring-place). Separate points, awards and eligibility. Use the entrant's own baseline for estimates.
+- [ ] Measure the final export in the required units, inspect disclosure scope and verify that the isolated package still works. Repeat verification after any size reduction.
+- [ ] Match authority to the account, category, file and attempt. [Reconcile ambiguous replies](RELEASE-AND-SCORING.md#reconcile-each-attempt) against account history before considering a retry.
+- [ ] Record acceptance, rank, credited points and publication separately. Keep unknown values distinct from confirmed zeroes.
 
 ## Record three independent outcomes
 
@@ -72,6 +86,8 @@ Hypothesis, isolated change, controls & falsifier:
 Project and cache identity / artifact digest / profile receipt:
 Family and expected vs actual implementation / exit / verified result:
 Distinct inputs / repetitions / paired control / worst regression:
+If replayed, trace digest / state assumptions / separate check vs incumbent / live work still required:
+If the ranking changed, paired hosts / pinned exports / rates and baselines / independent retest or gap:
 Validity; measured benefit; score & label:
 Original source and location, independent reproduction, remaining uncertainty:
 Measured workload, missing coverage, worker exits and fallbacks:
@@ -101,6 +117,16 @@ comparison:              # optional when the experiment compares variants
   negative_control_ids: []
   output_provenance: null     # what produced the verified result
   evidence_mode: null         # normal dispatch | direct probe | unknown
+  replay:                    # optional review notes, separate from observed dispatch
+    trace_digest: null
+    state_assumptions: null
+    original_reproduced: null
+    rejected_fault: null
+    rule_version: null
+    incumbent: null
+    discovery_result: null
+    separate_check_result: null
+    remaining_live_checks: []
   first_missing_step: null
   distinguishing_check: null
   affected_case_ids: []

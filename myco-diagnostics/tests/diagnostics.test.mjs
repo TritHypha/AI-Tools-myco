@@ -32,8 +32,25 @@ test("malformed counters and mixed builds fail explicitly",()=>{
 test("sample records CPU per core, memory and throttle deltas",()=>{
  const r=createRun("x","run");
  sample(r,{elapsed:0,cpu_s:0,memory_mib:1,throttles:3});
+ assert.equal(r.cpu,null,"a single sample cannot measure an interval");
  sample(r,{elapsed:1,cpu_s:2,memory_mib:4,throttles:5});
  assert.equal(r.peak,4);assert.equal(r.samples[1].cpu,200);assert.equal(diagnose(r).counters.throttles,2);
+});
+test("a direct run samples inside its own working directory and preserves the exit",t=>{
+ const project=fs.mkdtempSync(path.join(os.tmpdir(),"myco-worker-"));
+ t.after(()=>fs.rmSync(project,{recursive:true,force:true}));
+ fs.mkdirSync(path.join(project,"task"));
+ const result=cli("run",project,"--cwd","task","--interval","50","--",process.execPath,"-e",
+   "require('fs').writeFileSync('output.txt','done'); setTimeout(()=>{},300)");
+ assert.equal(result.status,0,result.stderr);
+ assert.equal(fs.readFileSync(path.join(project,"task/output.txt"),"utf8"),"done");
+ const run=JSON.parse(cli("status",project,"--json").stdout);
+ assert.equal(run.exit,0);
+ assert.ok(run.samples.length>=2 && run.peak>0);
+ assert.ok(run.elapsed>=0.3);
+ for(const unsafe of ["..",path.resolve(project,"task")]){
+   assert.notEqual(cli("run",project,"--cwd",unsafe,"--",process.execPath,"--version").status,0);
+ }
 });
 test("watch distinguishes the observation limit from a target disappearing",()=>{
  const project=fs.mkdtempSync(path.join(os.tmpdir(),"myco-watch-"));

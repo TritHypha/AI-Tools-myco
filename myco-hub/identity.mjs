@@ -10,13 +10,14 @@ export function canonical(x){
 }
 export const fingerprint=x=>digest(canonical(x));
 const code=file=>hash(readFileSync(new URL(file,import.meta.url)));
-const shared=['./hub.mjs','./core.mjs','./registry.mjs','./identity.mjs','./watch.mjs'].map(code);
+const shared=['./hub.mjs','./core.mjs','./registry.mjs','./identity.mjs','./watch.mjs','./snapshot.mjs'].map(code);
 const engines=new Map();
 function engine(tool){
   if(!engines.has(tool)){
     const files=['../myco-'+tool+'/index.mjs'];
-    if(tool==='lab') files.push('../myco-lab/case-plan.mjs');
-    if(tool==='context') files.push('./diagnostics.mjs','./exit-evidence.mjs');
+    if(tool==='evidence') files.push('../myco-evidence/claim.mjs');
+    if(tool==='lab') files.push('../myco-lab/case-plan.mjs','../myco-lab/controls.mjs','../myco-diagnostics/src/stage-profile.mjs');
+    if(tool==='context') files.push('./diagnostics.mjs','./exit-evidence.mjs','./liveness.mjs','../myco-context/private.mjs');
     if(tool==='impact') files.push('../myco-impact/history.mjs');
     if(tool==='replay') files.push('../myco-replay/pair.mjs');
     engines.set(tool,fingerprint([shared,...files.map(code)]));

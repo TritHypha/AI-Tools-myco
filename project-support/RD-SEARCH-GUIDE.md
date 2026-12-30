@@ -14,6 +14,8 @@ Start with the question that could change a decision. Search the local KB and re
 | Does a static map miss actual tests? | `dependency` | `"regression test selection" dynamic dependencies missed tests` | Static predictions paired with runtime coverage and a known omitted test |
 | Could a timing win be misleading? | `carryover` | `"benchmarking" "order effects" paired performance experiments` | Raw per-case timings in both orders, unchanged controls, failed runs and grouping rules |
 | Which cases disappeared? | `attrition` | `"survivorship bias" performance benchmarks missing observations` | Predeclared inputs and a full accounting of missing and substituted cases |
+| Can saved observations test this change? | `replay` | `"off-policy evaluation" "logged feedback" selection bias` | [Available outcomes](SAVED-TRACE-REVIEW.md), state changes, missing alternatives and information available at decision time |
+| Why did two machines disagree? | `portability` | `"performance portability" "code layout" benchmarking variability` | [Paired host measurements](BENCHMARK-TRANSFER.md), generated instructions, workload, placement and each raw denominator |
 
 ## Collect the smallest useful evidence set
 

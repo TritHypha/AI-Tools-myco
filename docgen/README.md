@@ -150,6 +150,10 @@ docgen also skips .mycomap, .lookup-cache, .lookupcache and .lookup-cache-pendin
 Myco and the other companion apps exclude .docgen and these other storage directories.
 docgen also skips .project-cache, .project-cache-config and registered custom project-cache locations.
 
+## Check links to local files
+
+Use `node docgen/bin/docgen.mjs check PROJECT --link-root "ABSOLUTE_DIRECTORY" --json` from the combined checkout. Repeat `--link-root` for each local directory you approve. The check examines existence only. `checkedLocalLinks` counts eligible references including missing files, which become broken links. Without a supplied root, absolute paths stay unchecked. Directory roots of entire drives, network paths, links, excluded files and references with queries or fragments are outside this check. Nothing is downloaded.
+
 ## Stale documentation
 
 When docgen first sees a Markdown document, it records the hashes of the code files that the document links to or mentions. If one of those files later changes and the document does not, docgen reports the document as potentially stale. This warning survives rebuilds. It clears when the document changes or when you explicitly run build --ack-docs after reviewing the documentation.
@@ -164,6 +168,6 @@ npm test
 
 - Extraction is heuristic and does not execute or fully parse the languages. Unusual syntax, macros, dynamic imports, and inferred return types may be missed.
 - Test associations and links from inline code are inferred and do not prove test coverage.
-- External links are not fetched. Links outside the project or into excluded locations are reported as unchecked.
+- External links are never fetched. Outside links remain unchecked unless an absolute local file qualifies under an explicit link root. Exclusions still apply.
 - Every run reads and hashes supported files to detect changes reliably, even though it only reparses changed files.
 - Secret detection is best-effort; keep generated caches local.

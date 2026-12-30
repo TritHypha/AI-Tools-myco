@@ -19,7 +19,7 @@ import { experiment, prepare } from '../src/experiment.mjs';
 
 const usage = [
   "myco-diagnostics · local compute observer",
-  "  run     PROJECT [--label NAME] [--interval MS] -- EXECUTABLE [ARG...]",
+  "  run     PROJECT [--cwd SUBDIR] [--label NAME] [--interval MS] -- EXECUTABLE [ARG...]",
   "  watch   PROJECT --pid PID [--seconds N] [--interval MS]",
   "  profile PROJECT [--label NAME] [--python PATH] -- FILE.py [ARG...]",
   "  stream  PROJECT [--label NAME]   (one JSON object per input line)",
@@ -54,12 +54,13 @@ async function main() {
   const mark=argv.indexOf("--");
   const tail=mark<0?[]:argv.splice(mark).slice(1);
   const {values:o,positionals:pos}=parseArgs({args:argv,allowPositionals:true,options:{
-    ...Object.fromEntries(["label","pid","seconds","wait","interval","archive","sort","limit","port","python"].map(k=>[k,{type:"string"}])),
+    ...Object.fromEntries(["cwd","label","pid","seconds","wait","interval","archive","sort","limit","port","python"].map(k=>[k,{type:"string"}])),
     json:{type:"boolean"},notify:{type:"boolean"},execute:{type:"boolean"}}});
   const [project,a,b]=pos;
   if (!project || !["coverage","experiment","run","watch","profile","stream","import","problems","triage","simulate","consider","paired","audit","list","status","diff","report","serve"].includes(command)) throw Error(usage);
   if (pos.length>({coverage:2,experiment:2,simulate:2,consider:3,triage:2,paired:2,audit:2,diff:3,status:2,report:2,import:2}[command]||1) || (mark>=0 && !["run","profile"].includes(command))) throw Error(usage);
   if(o.execute&&command!=='experiment')throw Error('--execute belongs to experiment');
+  if(o.cwd!==undefined&&command!=='run')throw Error('--cwd belongs to run');
   if (o.python !== undefined && command!=="profile") throw Error("--python is available for profile. For run, supply the executable after --.");
   const store=cache(project);
   const limit=num(o.limit,15,1,10000);

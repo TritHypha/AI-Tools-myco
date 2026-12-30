@@ -285,6 +285,7 @@ function checkLink(d, link, scanned) {
   const target = link.target;
   const result = (status, extra = {}) => ({ target, line: link.line, status, ...extra });
   if (link.missingReference) return result("broken", { reason: "undefined reference" });
+  if (/^\/[a-z]:[\\/]/i.test(target)) return result("unchecked", { reason: "absolute path" });
   if (/^(?:[a-z][a-z0-9+.-]*:)/i.test(target)) {
     if (/^file:/i.test(target) || /^[a-z]:[\\/]/i.test(target)) return result("unchecked", { reason: "absolute path" });
     return result("external");
@@ -752,6 +753,47 @@ function collectIssues(scanned, relations) {
   return issues.sort((a, b) => cmp(a.path, b.path) || (a.line || 0) - (b.line || 0) || cmp(a.type, b.type) || cmp(a.target, b.target));
 }
 
+// Check existence only for absolute file links under caller-selected local roots.
+// Never use a directory named by a document as permission to inspect it.
+function localLinks(issues, roots) {
+  const allowed = roots.map(dir => {
+    if (!path.isAbsolute(dir) || /^[\\/]{2}/.test(dir)) throw Error("Choose an absolute local link directory");
+    const root = path.resolve(dir);
+    if (root === path.parse(root).root || sensitive(root)) throw Error("Choose a narrower local link directory");
+    assertNoLinks(root);
+    if (!lstat(root)?.isDirectory()) throw Error("Missing local link directory");
+    return root;
+  });
+  let checked = 0;
+  const remaining = issues.filter(issue => {
+    if (issue.type !== "unchecked-link" || issue.reason !== "absolute path") return true;
+    const raw = issue.target;
+    if (/[?#]/.test(raw) || (/^file:/i.test(raw) && !/^file:\/\/\/[^/]/i.test(raw))) return true;
+    let local = decode(raw.replace(/^file:\/\//i, ""));
+    if (!local || /[\0-\x1f]/.test(local)) return true;
+    local = local.replace(/\\/g, "/").replace(/^\/([a-z]:\/)/i, "$1");
+    if (!path.isAbsolute(local) || local.startsWith("//") ||
+        (process.platform === "win32" && !/^[a-z]:\//i.test(local))) return true;
+    const parts = local.slice(path.parse(local).root.length).split("/");
+    if (parts.some(p => !p || /[. ]$|:/.test(p) || SKIP_DIRS.has(p.toLowerCase()) ||
+        /^(aux|nul|con|prn|com\d|lpt\d)(\.|$)/i.test(p)) || sensitive(local)) return true;
+    if (!allowed.some(dir => inside(dir,local)) || isProjectCacheLocation(local)) return true;
+    try {
+      assertNoLinks(local);
+      const stat = lstat(local);
+      if (stat && (!stat.isFile() || stat.nlink !== 1)) return true;
+      checked++;
+      if (stat) return false;
+      issue.type = "broken-link";
+      issue.reason = "missing local target";
+    } catch {
+      issue.reason = "excluded or inaccessible local target";
+    }
+    return true;
+  });
+  return {issues:remaining,checkedLocalLinks:checked};
+}
+
 // Read-only freshness and link check.
 export function check(rootArg = ".", options = {}) {
   const loc = locate(rootArg, options.out);
@@ -777,6 +819,7 @@ export function check(rootArg = ".", options = {}) {
     if (readOutput(loc.out, ".gitignore") !== IGNORE) issues.push({ type: "missing-ignore", path: ".gitignore", reason: "cache is not self-ignoring" });
   }
   issues.push(...collectIssues(scanned, relations));
+  if (options.linkRoots?.length) return {out:loc.out,files:scanned.files.size,...localLinks(issues,options.linkRoots)};
   return { out: loc.out, files: scanned.files.size, issues };
 }
 
