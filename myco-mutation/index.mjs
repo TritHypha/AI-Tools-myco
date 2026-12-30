@@ -2,7 +2,7 @@ import {check,label,list} from '../myco-hub/core.mjs';
 export const title='Negative controls';
 export function analyze(r,{source,run}){
   const original=source(r.target);
-  const pass={evidence:'located',numerics:'within tolerance',lab:'measured'};
+  const pass={evidence:'located',numerics:'within tolerance',math:'matched',lab:'measured'};
   check(Object.hasOwn(pass,original.tool),'Unsupported mutation target');
   check(run(original).state===pass[original.tool],'Baseline must pass');
   const trials=list(r.trials).map(t=>{

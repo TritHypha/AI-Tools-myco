@@ -5,6 +5,7 @@
 *{box-sizing:border-box}body{margin:0;background:#f6f7f4;color:#193b35;font:15px/1.55 system-ui}header{background:#113d37;color:#fff;padding:18px 5%;display:flex;align-items:center;gap:14px}
 header strong{font-size:21px}header span{color:#b9ded3}button{font:inherit;cursor:pointer;border:1px solid #c9d7d1;border-radius:7px;background:white;color:inherit;padding:8px 14px}header button{margin-left:auto;background:transparent}
 main{max-width:1290px;margin:auto;padding:34px 5%}h1{font-size:32px;letter-spacing:-1px;margin:0;overflow-wrap:anywhere}p{color:#506962;margin:4px 0 20px}section{display:grid;grid-template-columns:235px 1fr;gap:26px}nav{display:flex;flex-direction:column;gap:4px}nav button{text-align:left;border-color:transparent;background:transparent}button:hover{background:#d6eae1;color:#133e35}button[aria-pressed=true]{background:#175548;color:white}b{float:right;font-weight:500}article{min-width:0}details,.empty{background:white;border:1px solid #dce4de;border-radius:9px;padding:16px;margin-bottom:10px}summary{cursor:pointer;overflow-wrap:anywhere;font-weight:600}small{display:block;font-weight:500;color:#55756d;margin-left:18px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f2f6f4;padding:14px;border-radius:6px;font-size:13px}
+table{border-collapse:collapse;width:100%;margin-top:12px}th,td{text-align:left;vertical-align:top;border-bottom:1px solid #dce4de;padding:8px;overflow-wrap:anywhere}th{font-weight:600}
 @media(max-width:720px){section{display:block}nav{flex-direction:row;overflow:auto;margin-bottom:16px}nav button{white-space:nowrap}b{margin-left:10px}header span{display:none}}
 </style>
 <header><strong>Myco Hub</strong><span>Local project review</span><button id="refresh">Refresh</button></header>
@@ -14,6 +15,16 @@ const $=q=>document.querySelector(q);
 let selected='all';
 function add(parent,tag,text){
  const item=document.createElement(tag);item.textContent=text;parent.append(item);return item;
+}
+function readable(value){
+  if(!value.includes('/'))return value;
+  const [n,d]=value.split('/').map(BigInt);
+  const abs=n<0n?-n:n;
+  let rem=abs%d,decimal=(n<0n?'-':'')+String(abs/d)+'.';
+  for(let k=0;k<18&&rem;k++){
+    rem*=10n;decimal+=String(rem/d);rem%=d;
+  }
+  return rem?value:decimal;
 }
 function draw(data){
  $('h1').textContent=data.name;
@@ -46,7 +57,38 @@ function draw(data){
          setTimeout(()=>URL.revokeObjectURL(a.href),1000);
        };
      }
-     add(d,'pre',JSON.stringify(row.result,null,2));
+     if(row.tool==='math'&&Array.isArray(row.result.steps)){
+       const r=row.result;
+       const note=r.failures.length
+         ?r.failures.length+' failed · '+(r.finalMatched?'Final value still matches':'Final value differs')
+         :'All '+r.steps.length+' exact checks match';
+       const message=add(d,'p',note);
+       message.style.color=r.failures.length?'#983611':'#165744';
+       const toggle=add(d,'button','Show failures only');
+       toggle.disabled=!r.failures.length;
+       toggle.setAttribute('aria-pressed','false');
+       const table=add(d,'table','');table.style.tableLayout='fixed';
+       table.setAttribute('aria-label','Exact calculations');
+       const head=add(table,'thead',''),headers=add(head,'tr','');
+       for(const h of ['Step','Actual','Expected','Result'])add(headers,'th',h);
+       const body=add(table,'tbody','');
+       for(const step of r.steps){
+         const tr=add(body,'tr','');
+         tr.dataset.pass=String(step.matched);
+         if(!step.matched)tr.style.background='#fff1df';
+         const name=add(tr,'td',step.name);
+         add(name,'div',step.op+(step.refs.length?' · '+step.refs.join(', '):'')).style.fontSize='12px';
+         for(const value of [readable(step.actual),readable(step.expected),step.matched?'Pass':'Fail'])add(tr,'td',value);
+       }
+       toggle.onclick=()=>{
+         const only=toggle.getAttribute('aria-pressed')==='false';
+         toggle.setAttribute('aria-pressed',String(only));
+         toggle.textContent=only?'Show all steps':'Show failures only';
+         for(const tr of body.rows)tr.hidden=only&&tr.dataset.pass==='true';
+       };
+       const raw=add(d,'details','');add(raw,'summary','Full calculation record');
+       add(raw,'pre',JSON.stringify(r,null,2));
+     }else add(d,'pre',JSON.stringify(row.result,null,2));
    }
  }
 }

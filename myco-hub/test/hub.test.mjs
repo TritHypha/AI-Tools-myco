@@ -66,7 +66,7 @@ test('context references one explicit diagnostics receipt',t=>{
 });
 test('synthetic measurement project exercises every module',t=>{
   const root=fixture(t),report=example(root);
-  assert.deepEqual(report.rows.map(r=>r.result.state),['located','recorded','different','within tolerance','detected','measured','mapped','ranked','prepared','matched']);
+  assert.deepEqual(report.rows.map(r=>r.result.state),['located','recorded','different','within tolerance','detected','measured','mapped','ranked','prepared','matched','matched']);
   for(const tool of report.tools) assert.equal(workspace(root).json(cache+'/'+tool.key+'/latest.json').rows.length,1);
   assert.deepEqual(load(root).byId('scope').tests,['format-test']);
   assert.throws(()=>load(root).pin('unit','first'),/EEXIST/);
@@ -126,7 +126,7 @@ test('single-project local viewer rejects writes and unrelated origins',async t=
   t.after(()=>server.close());
   const base='http://127.0.0.1:'+server.address().port;
   assert.match(await (await fetch(base)).text(),/Myco Hub/);
-  assert.equal((await (await fetch(base+'/report')).json()).rows.length,10);
+  assert.equal((await (await fetch(base+'/report')).json()).rows.length,11);
   const receipt=await orderDependentReceipt();
   edit(root,rows=>Object.assign(rows.find(r=>r.id==='timing'),receipt));
   const report=await (await fetch(base+'/report')).json();

@@ -15,7 +15,7 @@ node myco-hub/cli.mjs example $demo
 node myco-hub/cli.mjs serve $demo
 ~~~
 
-Open the printed loopback address. Press Ctrl+C to stop. The example creates ten synthetic records and requires an empty directory. Edit reference.txt and refresh to see a stale source, a decision requiring review and a changed replay. [Example records](example.mjs) show all fields.
+Open the printed loopback address. Press Ctrl+C to stop. The example creates eleven synthetic records and requires an empty directory. Edit reference.txt and refresh to see a stale source, a decision requiring review and a changed replay. [Example records](example.mjs) show all fields.
 
 ## Use a real project
 
@@ -52,11 +52,12 @@ Use unique lowercase IDs starting with a letter. Digits, underscores and hyphens
 | [Evidence](../myco-evidence/index.mjs) | Check a lowercase SHA-256 and first literal anchor line in a UTF-8 file. Set `unique: true` to reject duplicate matches and get a zero-based UTF-8 byte range `[startByte,endByte)` plus a one-based line. A located passage still needs review. |
 | [Memory](../myco-memory/index.mjs) | Retain decisions with reasons and reopening conditions. Flag changed linked evidence. |
 | [Lab](../myco-lab/index.mjs) | Summarise matched positive costs in both orders. Require explicit validity and output equality within each pair. [Trusted JS runner](../myco-lab/measure.mjs) also compares outputs across orders. Inspect the raw pairs. A median saving is descriptive. Use Diagnostics for external workloads. |
-| [Mutation](../myco-mutation/index.mjs) | Replace fields in in-memory copies of evidence, numerics or lab inputs. Check the specified rejection reason. Evaluator errors mark the trial as undetected and keep later trials visible. Malformed trial definitions still reject the record. Does not edit source code. |
+| [Mutation](../myco-mutation/index.mjs) | Replace fields in in-memory copies of evidence, math, numerics or lab inputs. Check the specified rejection reason. Evaluator errors mark the trial as undetected and keep later trials visible. Malformed trial definitions still reject the record. Does not edit source code. |
 | [Replay](../myco-replay/index.mjs) | Check current computation fingerprints, output-only legacy pins or a historical failure and repair pair. Use `node myco-hub/cli.mjs pin PROJECT ID ALIAS` before referencing the alias. This detects result changes, without rebuilding an environment. |
 | [Impact](../myco-impact/index.mjs) | Compute transitive dependants and affected tests from supplied consumer/dependency pairs. Graph completeness depends on your adapter. |
 | [Compare](../myco-compare/index.mjs) | Compare byte hashes and sets of trimmed nonempty UTF-8 lines. Order and multiplicity affect hashes only. |
 | [Research](../myco-research/index.mjs) | Rank questions by impact times uncertainty divided by cost. All three are subjective integer ratings from 1 to 5. |
+| [Math](../myco-math/README.md) | Check exact rational calculations step by step, inspect mismatches and retrieve compact local results. |
 | [Numerics](../myco-numerics/index.mjs) | Compare plain decimal strings with exact integer scaling and inclusive absolute tolerance. Difference is differenceUnits times ten to the negative scale. No scientific notation. |
 | [Context](../myco-context/index.mjs) | Assemble selected statuses, objective and next check. Optional `runs` contains explicit local Myco Diagnostics receipt IDs. Coverage applies only to those receipts. |
 

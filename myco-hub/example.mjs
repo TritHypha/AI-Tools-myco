@@ -27,6 +27,9 @@ export function example(folder){
   w.save(records,'project.json',config);
   load(folder).pin('unit','first');
   config.records.push({tool:'replay',id:'repeat',title:'Recheck the reference',pin:'first'});
+  config.records.push({tool:'math',id:'exact',title:'Exact unit conversion',steps:[
+    {name:'minutes',op:'product',args:['3/2','60'],expected:'90'},
+    {name:'seconds',op:'product',args:['$minutes','60'],expected:'5400'}]});
   w.save(records,'project.json',config);
   return load(folder).report(true);
 }
