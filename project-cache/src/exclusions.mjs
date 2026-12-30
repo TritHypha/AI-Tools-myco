@@ -21,7 +21,7 @@ export function isProjectCacheName(segment) {
   const s = String(segment);
   if (s.charCodeAt(0) !== 46) return false;
   const n = s.toLowerCase().split(":")[0].replace(/[. ]+$/, "");
-  return CACHE_NAMES.includes(n) || /^\.project-cache-[a-f0-9]{16}\.tmp$/.test(n);
+  return n === ".myco-hub" || n === ".myco-records" || n === ".myco-diagnostics" || CACHE_NAMES.includes(n) || /^\.project-cache-[a-f0-9]{16}\.tmp$/.test(n);
 }
 
 export function norm(p) {

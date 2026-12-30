@@ -6,9 +6,11 @@
   "type": "module",
   "license": "Apache-2.0",
   "bin": {
-    "myco": "dist/cli.js"
+    "myco": "dist/cli.js",
+    "myco-hub": "myco-hub/cli.mjs"
   },
   "exports": {
+    "./review": "./myco-review/index.mjs",
     ".": "./dist/index.js"
   },
   "engines": {
@@ -23,6 +25,8 @@
     "test:lookup-cache": "npm --prefix lookup-cache test",
     "test:docgen": "npm --prefix docgen test",
     "test:project-cache": "npm --prefix project-cache test",
+    "hub": "node myco-hub/cli.mjs",
+    "test:hub": "node --test myco-hub/test/review.test.mjs myco-hub/test/research.test.mjs myco-hub/test/diagnostic-controls.test.mjs myco-hub/test/hub.test.mjs myco-hub/test/storage.test.mjs myco-hub/test/exit-evidence.test.mjs myco-lab/plan.test.mjs",
     "test:all": "node scripts/test-all.mjs",
     "check:vendor": "node myco/scripts/check-vendor.mjs"
   }

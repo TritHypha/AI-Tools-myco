@@ -1,0 +1,32 @@
+import {audit} from '../myco-review/index.mjs';
+import http from 'node:http';
+import fs from 'node:fs';
+import {once} from 'node:events';
+import {load} from './hub.mjs';
+import {workspace,check} from './core.mjs';
+
+export async function serve(folder,port=0){
+  const root=workspace(folder).root;
+  load(root);
+  check(Number.isInteger(port)&&port>=0&&port<=65535,'Invalid port');
+  const html=fs.readFileSync(new URL('index.html',import.meta.url));
+  const server=http.createServer((req,res)=>{
+    const host='127.0.0.1:'+server.address().port;
+    res.setHeader('Cache-Control','no-store');
+    res.setHeader('X-Content-Type-Options','nosniff');
+    res.setHeader('Content-Security-Policy',"default-src 'none'; connect-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'none'");
+    if(req.method!=='GET'||req.headers.host!==host||(req.headers.origin&&req.headers.origin!=='http://'+host)){
+      res.writeHead(403).end();return;
+    }
+    if(req.url==='/'){res.writeHead(200,{'Content-Type':'text/html;charset=utf-8'}).end(html);return;}
+    if(req.url!=='/report'&&req.url!=='/audit'){res.writeHead(404).end();return;}
+    try{
+      const data=req.url==='/audit'?audit(root):load(root).report();
+      res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(data));
+    }catch{res.writeHead(422).end('Run inspect to diagnose the project records.');}
+  });
+  server.listen(port,'127.0.0.1');
+  await once(server,'listening');
+  console.log('http://127.0.0.1:'+server.address().port+'/');
+  return server;
+}

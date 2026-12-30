@@ -149,6 +149,14 @@ test("Local workbench presents measurements, refreshes project evidence and disa
   assert.equal(first.runs[0].measured,1);
   assert.equal(first.runs[0].regressions,1);
   assert.equal((await read("/data/import-a")).run.label,"baseline");
+  const runtime={version:"3.12.13",selection:"explicit",virtualEnvironment:true};
+  const observation={ended:"duration_elapsed",targetExit:"unobserved"};
+  const base={schema:1,state:"finished",cases:[],functions:[],issues:[]};
+  save(store,{...base,id:"runtime-a",mode:"profile",runtime});
+  save(store,{...base,id:"watch-a",mode:"watch",observation});
+  const rows=(await read("/catalog")).runs;
+  assert.deepEqual(rows.find(r=>r.id==="runtime-a").runtime,runtime);
+  assert.deepEqual(rows.find(r=>r.id==="watch-a").observation,observation);
   const bridge=path.join(store.base,"engineering.json");
   atomic(bridge,JSON.stringify({name:"Local",guards:[{passed:false}]}));
   const next=await read("/catalog");
@@ -159,4 +167,56 @@ test("Local workbench presents measurements, refreshes project evidence and disa
   assert.equal((await get("/catalog",{method:"POST"})).status,403);
   assert.equal((await get("/",{headers:{origin:"https://example.invalid"}})).status,403);
   for(const url of ["/data/missing","/data/%2Fexample","/anything"])assert.equal((await get(url)).status,404);
+});
+
+import {runInNewContext} from "node:vm";
+function reviewModel() {
+  const html=fs.readFileSync(new URL("../src/workbench.html",import.meta.url),"utf8");
+  const script=html.split('<script id="review-model">')[1].split("</script>")[0];
+  return runInNewContext(script+"\n({reviewEvidence,reviewText})");
+}
+test("Review distinguishes missing profiles, partial coverage and measured inventory",()=>{
+  const {reviewEvidence}=reviewModel();
+  const run={state:"finished",id:"example",mode:"run",functions:0};
+  assert.match(reviewEvidence({runs:[]}).gaps[0],/Capture/);
+  assert.match(reviewEvidence({runs:[run]}).gaps[0],/Profile/);
+  const profile={...run,id:"earlier",mode:"profile",functions:5,measured:2,coverage:false};
+  assert.match(reviewEvidence({runs:[profile]}).coverage,/unknown/);
+  const data=reviewEvidence({runs:[run,{...profile,coverage:true}]});
+  assert.match(data.coverage,/2 of 5/);
+  assert.match(data.gaps.join(" "),/3 unmeasured/);
+  assert.match(data.gaps.join(" "),/earlier receipt/);
+});
+test("Review excludes private metadata by default and distinguishes matched adapter comparisons",()=>{
+  const {reviewEvidence,reviewText}=reviewModel();
+  const data=reviewEvidence({name:"private-name",project:{description:"private-description",builds:[{}],comparison:{a:{matched:true},b:{matched:false}}},
+    runs:[{id:"r-check",mode:"profile",state:"finished",label:"private-label",coverage:true,functions:2,measured:2,peak:0,elapsed:0},{state:"invalid"}]});
+  const prompt=reviewText(data);
+  assert.equal(data.builds,1);
+  assert.equal(data.matched,1);
+  assert.doesNotMatch(prompt,/private-|supply a project adapter/);
+  assert.match(prompt,/1 of 2 adapter comparisons/);
+  assert.match(prompt,/0.0 MiB/);
+  assert.match(prompt,/unreadable/);
+  assert.match(prompt,/r-check/);
+});
+
+test("Review separates ended watches and states which Python produced function data",()=>{
+  const {reviewEvidence,reviewText}=reviewModel();
+  const watch={state:"finished",mode:"watch",id:"watched",observation:{ended:"duration_elapsed",targetExit:"unobserved"}};
+  const legacy={state:"finished",mode:"watch",id:"older-watch"};
+  const profile={state:"finished",mode:"profile",id:"profiled",functions:2,measured:1,coverage:true,
+    runtime:{version:"3.12.13",selection:"explicit",virtualEnvironment:true,path:"private-interpreter"}};
+  const onlyWatch=reviewEvidence({runs:[watch]});
+  assert.equal(onlyWatch.done,0);
+  assert.equal(onlyWatch.watches,1);
+  assert.match(onlyWatch.watchStatus,/time limit reached.*target exit unobserved/);
+  assert.match(reviewEvidence({runs:[legacy]}).watchStatus,/stop reason unavailable.*target exit unobserved/);
+  const mixed=reviewEvidence({runs:[watch,profile,legacy]});
+  assert.equal(mixed.done,1);
+  const prompt=reviewText(mixed);
+  assert.match(prompt,/Latest completed capture .*profiled/);
+  assert.match(prompt,/Latest ended watch .*watched/);
+  assert.match(prompt,/Python 3\.12\.13 .*selected interpreter .*virtual environment/);
+  assert.doesNotMatch(prompt,/private-interpreter/);
 });

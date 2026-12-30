@@ -38,7 +38,7 @@ export function serve(store,port) {
       catch {return send(503,"application/json",'{"error":"Unreadable local alerts"}');}
     }
     if (req.url==="/monitor") return send(200,"text/html",page(null));
-    if (["/","/workbench","/catalog","/audit"].includes(req.url)) return workbench(store,req.url,send);
+    if (["/","/workbench","/catalog","/audit","/experiments"].includes(req.url)) return workbench(store,req.url,send);
     const match=req.url.match(/^\/data\/([\w-]{1,82})$/);
     if (!match) return send(404,"text/plain","No route");
     try {

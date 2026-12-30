@@ -4,24 +4,26 @@ import { once } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
-import { analyze, createRun, here, python, readJson, sample, save } from "./core.mjs";
+import { analyze, createRun, here, profilingPython, python, readJson, sample, save } from "./core.mjs";
 
 export async function capture(store,mode,opts,args) {
-  const pythonBin=python();
   const profile=mode==="profile", attach=mode==="watch";
   let pid=Number(opts.pid);
   if (attach && (!Number.isSafeInteger(pid)||pid<=0||pid===process.pid)) throw Error("Provide an existing positive --pid.");
   if (!attach && !args.length) throw Error("Missing command or Python script after --");
   const run=createRun(opts.label || (attach?"Process "+pid:path.basename(args[0])),mode);
   const file=path.join(store.base,run.id+".profile.json");
+  const interpreter=profile?profilingPython(opts.python):null;
+  const pythonBin=interpreter?.executable??python();
   if (profile) {
+    run.runtime=interpreter.runtime;
     const script=fs.realpathSync(path.resolve(store.root,args[0]));
     if (!script.endsWith(".py") || !script.startsWith(store.root+path.sep)) throw Error("Choose a Python script inside the project.");
     args=[pythonBin,"-B",path.join(here,"probe.py"),"profile",store.root,file,script,...args.slice(1)];
   }
-  let child, monitor, timer;
+  let child, monitor, timer, observationEnded;
   const started=performance.now();
-  const signal=()=>{ monitor?.kill(); if(child && child.exitCode===null) child.kill("SIGINT"); };
+  const signal=()=>{ observationEnded="interrupted"; monitor?.kill(); if(child && child.exitCode===null) child.kill("SIGINT"); };
   process.once("SIGINT",signal);
   try {
     if (!attach) {
@@ -35,7 +37,7 @@ export async function capture(store,mode,opts,args) {
     monitor=spawn(pythonBin,["-I","-B",path.join(here,"sample.py"),String(pid),String(opts.interval)],
       {stdio:["ignore","pipe","inherit"],windowsHide:true});
     const done=once(monitor,"close");
-    if (attach && opts.seconds) timer=setTimeout(()=>monitor.kill(),opts.seconds*1000);
+    if (attach && opts.seconds) timer=setTimeout(()=>{observationEnded="duration_elapsed";monitor.kill();},opts.seconds*1000);
     const exit=child?once(child,"exit").then(([code,signal])=>{
       run.exit=code??1;
       run.signal=signal;
@@ -55,6 +57,8 @@ export async function capture(store,mode,opts,args) {
     }
     const [status]=await done;
     await exit;
+    if (attach) run.observation={ended:observationEnded ?? (status ? "sampler_error" : "target_unavailable"),
+      targetExit:"unobserved"};
     if (!run.samples.length || status && !monitor.killed) {
       run.issues.push({type:"No complete process sample",source:"Check process lifetime and permissions",count:1});
       if (attach) run.exit=2;

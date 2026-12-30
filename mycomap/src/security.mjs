@@ -18,6 +18,7 @@ export const SKIP_FILES = new Set([
 export const SKIP_DIRS = new Set([
   ".git",
   ".myco",
+  ".myco-hub", ".myco-records",
   ".mycomap",
   ".project-cache",
   ".project-cache-config",

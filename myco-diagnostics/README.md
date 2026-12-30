@@ -1,4 +1,6 @@
-# Myco Diagnostics · Engineering workbench 0.2
+# Myco Diagnostics · Engineering workbench 0.3
+
+**New execution evidence and controlled experiments.** The [Experiments workflow](docs/experiments.md) records feature eligibility, completion, contribution and gaps. Its serial runner compares pinned baseline and candidate commands with an unchanged control and an independent result checker. The read-only viewer exposes per-case failures and exports receipts. Start with the self-contained sorting example. JavaScript and Python helpers instrument explicit feature boundaries.
 
 Local monitoring for Windows and Linux. Watch an existing process, measure a trusted program, collect optional Python function timings, or import an isolated worker's measurements. Every completed run receives a local report and an automatic assessment. No package install, cloud account or network access is needed for capture.
 
@@ -24,9 +26,9 @@ The example uses the Myco Diagnostics cache. To see it in the viewer, use the sa
 
 | Command | Behaviour |
 |---|---|
-| `watch PROJECT --pid 1234 --seconds 30` | Observe a process and children for up to 30 seconds. Stopping the monitor leaves the observed process running. |
+| `watch PROJECT --pid 1234 --seconds 30` | Observe a process and children for up to 30 seconds. Stopping the monitor leaves the observed process running. The receipt distinguishes the observation limit from an unavailable target and records the target exit as unobserved. |
 | `run PROJECT -- node job.mjs` | Launch in the project and sample its process tree. The exit code follows the command. |
-| `profile PROJECT -- job.py` | Run a trusted Python file in the project with Python monitoring hooks. This affects elapsed time. Child interpreters require their own hooks. |
+| `profile PROJECT [--python PATH] -- job.py` | Run a trusted Python file in the project with Python monitoring hooks. This affects elapsed time. Child interpreters require their own hooks. |
 | `stream PROJECT --label NAME` | Read newline-delimited JSON from a worker on standard input. |
 | `import PROJECT TRACES --archive ARCHIVE.zip` | Import one JSON or a directory for one problem, mode and archive. Verify SHA-256, inventory named Python definitions with AST, then join observed calls. No archive code executes on import. |
 | `list PROJECT`, `status PROJECT RUN --json` | Read previous captures. The default selection is the newest. |
@@ -103,3 +105,11 @@ Open [Simulator](http://127.0.0.1:4382/#simulator), choose a run and a function,
 - `node bin/myco-diagnostics.mjs simulate PROJECT scenario.json` computes one scenario. Supply numeric baseMs, calls, sharePct, avoidPct, extraNs, setupMs and uncertaintyPct. Use wall time for baseMs and a measured share of non-overlapping work. A selected function starts with its own time as the complete scope, no assumed saving and no assumed overhead.
 
 The model subtracts eliminated work and adds per-call and fixed costs. Vary costs and recovered work in opposite directions to see sensitivity. Zero or infeasible break-even values have explicit labels. Recheck the estimate on unseen inputs. A time prediction says nothing about a change in objective or feasibility. The profile links open the raw run and its timing and exception records.
+
+### Measurement coverage and review prompts
+
+For function profiles, select the interpreter that normally runs the workload with `--python PATH` before the separator. Use an absolute path or a path relative to the CLI's working directory. If omitted, the CLI uses `py -3` on Windows or `python3` on Linux. The chosen interpreter must support Python 3.12+ monitoring. An invalid explicit selection fails before launching the workload. New profile receipts record the Python version, whether it ran in a virtual environment and how it was selected. The interpreter path is excluded from those fields.
+
+In Overview, expand **Evidence and next checks** for guidance on process captures, function inventories, build history and paired comparisons. The function fraction applies to the most recent finished receipt with a function list in the catalog. Only runs reporting coverage show a denominator. Project adapters declare matched comparisons. Use the audit command to verify them. The catalog covers at most 512 local receipts. The coverage panel and review draft show watches separately and describe the latest ended observation. Verify the watched process's exit and output from independent evidence.
+
+**Create review prompt** prepares editable Markdown locally. Add the project objective and intended workload. **Insert project name and run labels** optionally appends the project name, description if available and up to five recent labels. The initial draft includes local receipt IDs and timings. Inspect the text before sharing. Copy uses the browser clipboard with manual selection as a fallback. Download saves the edited text as project-review.md. Closing the dialog discards edits. Nothing is submitted to an AI service.

@@ -1,10 +1,10 @@
 {
   "name": "myco-diagnostics",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Local compute monitoring, Python function receipts and offline trace comparison.",
   "license": "Apache-2.0",
   "type": "module",
   "bin": { "myco-diagnostics": "./bin/myco-diagnostics.mjs" },
   "engines": { "node": ">=20" },
-  "scripts": { "test": "node --test tests/diagnostics.test.mjs tests/regressions.test.mjs tests/workbench.test.mjs tests/alerts.test.mjs" }
+  "scripts": { "test": "node --test tests/diagnostics.test.mjs tests/regressions.test.mjs tests/workbench.test.mjs tests/alerts.test.mjs tests/experiments.test.mjs" }
 }

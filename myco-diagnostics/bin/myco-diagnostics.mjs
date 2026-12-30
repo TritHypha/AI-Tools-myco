@@ -10,15 +10,18 @@ import { triage } from '../src/triage.mjs';
 import { problems } from '../src/problems.mjs';
 import { audit } from "../src/audit.mjs";
 import { notify } from "../src/notify.mjs";
+import { record } from '../src/alerts.mjs';
 import { workload, checkPrior } from "../src/regressions.mjs";
 import { diagnose } from "../src/diagnose.mjs";
 import { report, serve } from "../src/report.mjs";
+import { assess } from '../src/path-coverage.mjs';
+import { experiment, prepare } from '../src/experiment.mjs';
 
 const usage = [
   "myco-diagnostics · local compute observer",
   "  run     PROJECT [--label NAME] [--interval MS] -- EXECUTABLE [ARG...]",
   "  watch   PROJECT --pid PID [--seconds N] [--interval MS]",
-  "  profile PROJECT [--label NAME] -- FILE.py [ARG...]",
+  "  profile PROJECT [--label NAME] [--python PATH] -- FILE.py [ARG...]",
   "  stream  PROJECT [--label NAME]   (one JSON object per input line)",
   "  import  PROJECT TRACE.json|DIR [--archive FILE.zip] [--label NAME]",
   "  status  PROJECT [RUN] [--json] [--sort mean|own|wait] [--limit N]",
@@ -27,6 +30,8 @@ const usage = [
   "  triage  PROJECT FILE.json [--json] (separate additional coverage)",
   "  problems PROJECT [--json]       (worker bottlenecks and evidence by task)",
   "  paired  PROJECT FILE.json        (check ABBA operation timings)",
+  "  coverage PROJECT FILE.json       (retain feature execution evidence)",
+  "  experiment PROJECT PLAN.json [--execute] (prepare or run a local serial comparison)",
   "  audit   PROJECT [BUILD] [--json]  (verify local project receipts)",
   "  list    PROJECT [--json]",
   "  diff    PROJECT BEFORE AFTER [--json]",
@@ -49,15 +54,31 @@ async function main() {
   const mark=argv.indexOf("--");
   const tail=mark<0?[]:argv.splice(mark).slice(1);
   const {values:o,positionals:pos}=parseArgs({args:argv,allowPositionals:true,options:{
-    ...Object.fromEntries(["label","pid","seconds","wait","interval","archive","sort","limit","port"].map(k=>[k,{type:"string"}])),
-    json:{type:"boolean"},notify:{type:"boolean"}}});
+    ...Object.fromEntries(["label","pid","seconds","wait","interval","archive","sort","limit","port","python"].map(k=>[k,{type:"string"}])),
+    json:{type:"boolean"},notify:{type:"boolean"},execute:{type:"boolean"}}});
   const [project,a,b]=pos;
-  if (!project || !["run","watch","profile","stream","import","problems","triage","simulate","consider","paired","audit","list","status","diff","report","serve"].includes(command)) throw Error(usage);
-  if (pos.length>({simulate:2,consider:3,triage:2,paired:2,audit:2,diff:3,status:2,report:2,import:2}[command]||1) || (mark>=0 && !["run","profile"].includes(command))) throw Error(usage);
+  if (!project || !["coverage","experiment","run","watch","profile","stream","import","problems","triage","simulate","consider","paired","audit","list","status","diff","report","serve"].includes(command)) throw Error(usage);
+  if (pos.length>({coverage:2,experiment:2,simulate:2,consider:3,triage:2,paired:2,audit:2,diff:3,status:2,report:2,import:2}[command]||1) || (mark>=0 && !["run","profile"].includes(command))) throw Error(usage);
+  if(o.execute&&command!=='experiment')throw Error('--execute belongs to experiment');
+  if (o.python !== undefined && command!=="profile") throw Error("--python is available for profile. For run, supply the executable after --.");
   const store=cache(project);
   const limit=num(o.limit,15,1,10000);
   const threshold=num(o.wait,50,1,100);
   const emit=data=>console.log(JSON.stringify(data,null,2));
+  if(command==='coverage'){
+    if(!a)throw Error('Supply feature observations');
+    const input=readJson(a),result=assess(input),run=createRun(o.label||input.path,'coverage');
+    run.archive=input.artifact;run.state='finished';run.pathCoverage={input,result};save(store,run);
+    record(store,run.label,result.verdict==='verified'?'pass':'review','path-coverage',result.verdict);
+    process.exitCode=result.verdict==='verified'?0:1;return emit({id:run.id,...result});
+  }
+  if(command==='experiment'){
+    if(!a)throw Error('Supply a pinned local experiment plan');
+    const plan=readJson(a);
+    if(!o.execute)return emit(prepare(store,plan));
+    const run=await experiment(store,plan);process.exitCode=run.state==='finished'?0:1;
+    return emit({id:run.id,state:run.state,...run.experiment.summary});
+  }
   if (command==="serve") return serve(store,num(o.port,4382,0,65535));
   if (command==="report") return console.log(report(store,get(store,a)));
   if(command==="simulate"){

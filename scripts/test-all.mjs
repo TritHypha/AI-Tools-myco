@@ -1,4 +1,4 @@
-// Run all five test suites from the repository root.
+// Run the registered test suites from the repository root.
 import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import path from "node:path";
@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const suites = [
+  ["myco-hub", "test", ".test.mjs", []],
   ["myco", "test", ".test.ts", ["--experimental-strip-types"]],
   ["mycomap", "tests", ".test.mjs", []],
   ["lookup-cache", "test", ".test.mjs", []],

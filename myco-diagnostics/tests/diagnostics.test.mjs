@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { analyze,createRun,cache,history,sample,compare } from "../src/core.mjs";
+import { analyze,createRun,cache,history,python,sample,compare } from "../src/core.mjs";
 import { diagnose } from "../src/diagnose.mjs";
 import { alertFor } from "../src/notify.mjs";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -35,17 +35,55 @@ test("sample records CPU per core, memory and throttle deltas",()=>{
  sample(r,{elapsed:1,cpu_s:2,memory_mib:4,throttles:5});
  assert.equal(r.peak,4);assert.equal(r.samples[1].cpu,200);assert.equal(diagnose(r).counters.throttles,2);
 });
+test("watch distinguishes the observation limit from a target disappearing",()=>{
+ const project=fs.mkdtempSync(path.join(os.tmpdir(),"myco-watch-"));
+ for (const [delay,seconds,reason] of [[5000,1,"duration_elapsed"],[1600,5,"target_unavailable"]]) {
+   const target=spawn(process.execPath,["-e","setTimeout(()=>process.exit(7),"+delay+")"],{stdio:"ignore",windowsHide:true});
+   try {
+     const result=cli("watch",project,"--pid",String(target.pid),"--seconds",String(seconds),"--interval","100");
+     assert.equal(result.status,0,result.stderr);
+     const run=JSON.parse(cli("status",project,"--json").stdout);
+     assert.equal(run.observation.ended,reason);
+     assert.equal(run.observation.targetExit,"unobserved");
+     assert.match(run.analysis.notices.join(" "),/not the target's exit status/);
+   } finally {target.kill();}
+ }
+ fs.rmSync(project,{recursive:true,force:true});
+});
 test("live Python receipt includes handled exceptions, unmeasured names, a wait and no values",()=>{
  fs.copyFileSync("examples/demo.py",path.join(tmp,"x.py"));
  const result=cli("profile",tmp,"--label","</script><b>","--","x.py");
  assert.equal(result.status,0,result.stderr);
  const run=JSON.parse(cli("status",tmp,"--json").stdout);
  assert.ok(run.samples.length>=2);assert.ok(run.peak>0);
+ assert.equal(run.runtime.selection,"default");
  assert.equal(run.functions.find(r=>r.fn.endsWith(".batch")).calls,80);
  assert.ok(run.analysis.entries.some(e=>e.fn.endsWith(".compute")));
  assert.ok(run.issues.some(e=>e.type==="ValueError"));
  assert.ok(!fs.readFileSync(path.join(tmp,".myco-diagnostics/report.html"),"utf8").includes("</script><b>"));
  assert.equal(history(cache(tmp)).length,1);
+});
+test("profile uses the selected Python and fails before capture when the path is invalid",t=>{
+ const project=fs.mkdtempSync(path.join(os.tmpdir(),"myco profile test-"));
+ t.after(()=>fs.rmSync(project,{recursive:true,force:true}));
+ fs.copyFileSync("examples/demo.py",path.join(project,"demo.py"));
+ const executable=python();
+ const result=cli("profile",project,"--python",executable,"--","demo.py");
+ assert.equal(result.status,0,result.stderr);
+ const receipt=cli("status",project,"--json").stdout;
+ const run=JSON.parse(receipt);
+ assert.equal(run.runtime.selection,"explicit");
+ assert.match(run.runtime.version,/^3\.\d+\.\d+$/);
+ assert.equal(typeof run.runtime.virtualEnvironment,"boolean");
+ assert.equal(run.functions.find(f=>f.fn.endsWith(".batch")).calls,80);
+ assert.ok(!receipt.includes(JSON.stringify(executable).slice(1,-1)));
+ const missing=cli("profile",project,"--python",path.join(project,"missing"),"--","demo.py");
+ assert.notEqual(missing.status,0);
+ assert.match(missing.stderr,/Could not start the selected Python/);
+ assert.equal(history(cache(project)).length,1);
+ const unsupported=cli("run",project,"--python",executable,"--",process.execPath,"--version");
+ assert.notEqual(unsupported.status,0);
+ assert.match(unsupported.stderr,/available for profile/);
 });
 test("command failure is reported and argument values are absent from cache",()=>{
  const result=cli("run",tmp,"--",process.execPath,"-e","process.exit(7)","private-placeholder");

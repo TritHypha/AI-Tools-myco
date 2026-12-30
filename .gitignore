@@ -24,6 +24,10 @@ Thumbs.db
 !myco/src/vendor/
 !myco/src/vendor/triregex/**
 
+# Hub results and local durable records
+.myco-hub/
+.myco-records/
+
 # companion app caches and private durable R&D data
 .mycomap/
 .docgen/

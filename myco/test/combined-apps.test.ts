@@ -11,7 +11,7 @@ import { pinnedListing } from "../src/ingest/pinned.ts";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const cli = path.join(root, "src", "cli.ts");
-const dirs = [".mycomap", ".docgen", ".lookup-cache", ".lookupcache", ".lookup-cache-pending"];
+const dirs = [".mycomap", ".myco-diagnostics", ".docgen", ".lookup-cache", ".lookupcache", ".lookup-cache-pending"];
 
 test("all companion app storage is unconditionally excluded", async (t) => {
   const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "myco-combined-")));

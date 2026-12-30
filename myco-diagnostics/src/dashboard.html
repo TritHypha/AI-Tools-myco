@@ -76,13 +76,15 @@ function render(d){
  const a=d.analysis||{},cases=d.cases,alerts=a.entries||[];
  if($("focus").dataset.run!==d.id || $("focus").dataset.state!==d.state){$("focus").innerHTML="";$("cases").innerHTML="";$("focus").dataset.run=d.id;$("focus").dataset.state=d.state}
  const action=alerts.filter(e=>e.section!=="supervisor" && (e.bins>=2||e.wait>=100));
- const msg=[d.state==="failed"?"Run failed":"",d.issues.length?d.issues.length+" captured events":"",action.length?action.length+" worker wait episodes":"",a.counters?.throttles>0?"CPU throttling":""] .filter(Boolean);
+ const watch=d.mode==="watch";
+ const msg=[d.state==="failed"?(watch?"Watch capture failed":"Run failed"):"",d.issues.length?d.issues.length+" captured events":"",action.length?action.length+" worker wait episodes":"",a.counters?.throttles>0?"CPU throttling":""] .filter(Boolean);
  if(msg.length){$("push").hidden=false;$("push").innerHTML='<div class="line"><b>Review requested · '+esc(d.label)+' · '+esc(msg.join(", "))+'</b><button id="ack">Dismiss</button></div>';$("ack").onclick=()=>{$("push").hidden=true}}
  else if(seed)$("push").hidden=true;
  $("empty").hidden=true;$("content").hidden=false;
  $("label").textContent=d.label;$("source").textContent=[d.mode,d.slug,d.id].filter(Boolean).join("  /  ");
- $("state").textContent=d.state.toUpperCase();$("state").className="badge"+(d.state==="failed"?" alert":"");
- $("tiles").innerHTML=tile("Elapsed",num(d.elapsed)+" s",cases.length?cases.length+" case(s)":"Wall time")+tile("Sampled peak",num(d.peak,1)+" MiB",d.processes?d.processes+" processes max":"Worker memory")+tile("Functions",a.measured==null?"—":a.measured+" / "+rows.length,d.coverage?"Measured / known":"Inventory unavailable")+tile("Wait episodes",a.entries?alerts.length:"—","Threshold "+(a.threshold??50)+"% · 10 ms")+tile("Review queue",a.flags?.length??"—",d.issues.length+" event records");
+ $("state").textContent=watch?(d.state==="running"?"WATCHING":d.state==="failed"?"WATCH FAILED":"WATCH ENDED"):d.state.toUpperCase();
+ $("state").className="badge"+(d.state==="failed"?" alert":"");
+ $("tiles").innerHTML=tile("Elapsed",num(d.elapsed)+" s",watch?"Observation time":cases.length?cases.length+" case(s)":"Wall time")+tile("Sampled peak",num(d.peak,1)+" MiB",d.processes?d.processes+" processes max":"Worker memory")+tile("Functions",a.measured==null?"—":a.measured+" / "+rows.length,d.coverage?"Measured / known":"Inventory unavailable")+tile("Wait episodes",a.entries?alerts.length:"—","Threshold "+(a.threshold??50)+"% · 10 ms")+tile("Review queue",a.flags?.length??"—",d.issues.length+" event records");
  $("notice").innerHTML=(alerts.length?'<b>Largest estimated wait · '+esc(alerts[0].fn)+' · '+num(alerts[0].wait)+' ms</b>':"")+(a.notices||[]).map(n=>'<p>'+esc(n)+'</p>').join("");
  options($("cases"),cases.map((c,i)=>[i,c.name]));$("cases").hidden=cases.length<2;
  const list=rows.map((r,i)=>[i,r.fn]).filter(([i])=>rows[i].curve.length);

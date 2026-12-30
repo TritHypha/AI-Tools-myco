@@ -1,6 +1,10 @@
 # myco
 
-Five local indexing, search and documentation apps in one repository. Each app
+Local tools for discovery, documentation, diagnostics and experiments.
+
+Start with [Myco Hub](myco-hub/README.md) for the central project viewer and ten reusable modules. See [Diagnostics](myco-diagnostics/README.md) for runtime measurements. Use the [AI review prompt](project-support/MYCO-HUB-REVIEW-PROMPT.md) to contribute improvements. Keep `.myco-hub/` disposable and back up `.myco-records/` privately.
+
+The five discovery tools below are available in one repository. Each app
 runs offline on the local CPU and is available as a command-line program.
 None of them needs an AI model. Use them to find relevant files and short excerpts
 before reading entire source files.

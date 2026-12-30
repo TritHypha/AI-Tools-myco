@@ -16,6 +16,7 @@ export function catalog(store){
         const run=get(store,id);
         rows.push({id,time,slug:run.slug,label:run.label,mode:run.mode,archive:run.archive,state:run.state,workload:run.workload,
           elapsed:run.elapsed,peak:run.peak,coverage:run.coverage,cases:run.cases.length,events:run.issues.length,
+          runtime:run.runtime,observation:run.observation,
           regressions:run.regressions?.events?.length||0,functions:run.functions.length,
           measured:run.functions.filter(f=>f.calls>0).length});
       }catch{rows.push({id,time,label:"Unreadable receipt",state:"invalid"});}
@@ -23,7 +24,8 @@ export function catalog(store){
     memo.clear();
     memo.set(key,rows);
   }
-  return {key:sha(key+JSON.stringify(project)),project,name:path.basename(store.root),runs:memo.get(key)};
+  return {key:sha(key+JSON.stringify(project)),project,name:path.basename(store.root),
+    identity:{project:sha(store.root),cache:sha(store.base)},runs:memo.get(key)};
 }
 export function workbench(store,route,send){
   if(route==="/"||route==="/workbench"){
@@ -46,6 +48,18 @@ export function workbench(store,route,send){
   if(route==="/catalog"){
     try{return send(200,"application/json",JSON.stringify(catalog(store)));}
     catch{return send(422,"text/plain","Invalid project index");}
+  }
+  if(route==='/experiments'){
+    const receipts=[];
+    for(const {id} of history(store,512)){
+      try{
+        const run=get(store,id);
+        if(run.mode==='experiment'||run.mode==='coverage')receipts.push({id:run.id,label:run.label,state:run.state,
+          time:run.updated,archive:run.archive,experiment:run.experiment,pathCoverage:run.pathCoverage,issues:run.issues});
+      }catch{ /* Existing catalog identifies unreadable files. */ }
+      if(receipts.length>=64)break;
+    }
+    return send(200,'application/json',JSON.stringify({identity:sha(store.root),receipts}));
   }
   return send(404,"text/plain","Unknown page");
 }

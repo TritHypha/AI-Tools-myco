@@ -62,6 +62,7 @@ export function diagnose(run,threshold=50) {
     counters[key]=sums.length?sums.reduce((a,b)=>a+b,0):null;
   }
   const notices=[];
+  if (run.mode==="watch") notices.push("Watching records an observation, not the target's exit status. Verify the target's result and exit independently.");
   if (run.state==="failed") notices.push("Execution or capture failed. Inspect the exit status and incomplete trace before comparing results.");
   if (run.issues.length) notices.push(run.issues.length+" event records require classification. Handled exceptions may be expected.");
   if (counters.throttles>0) notices.push("CPU quota throttling occurred in the sampled container. Attribution to a specific function remains open.");

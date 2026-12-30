@@ -14,6 +14,17 @@ export function python() {
   if (result.status !== 0) throw new Error("Python not found. Use py -3 on Windows or python3 on Linux.");
   return result.stdout.trim();
 }
+export function profilingPython(option) {
+  if (option === "") throw Error("Supply a Python interpreter path to --python.");
+  const executable = option === undefined ? python() : path.resolve(option);
+  const code = "import json, sys; print(json.dumps(['.'.join(map(str, sys.version_info[:3])), sys.prefix != sys.base_prefix, hasattr(sys, 'monitoring')]))";
+  const result = spawnSync(executable, ["-I","-B","-c",code],
+    {encoding:"utf8",windowsHide:true,timeout:5000});
+  if (result.status !== 0) throw Error("Could not start the selected Python. Pass a trusted interpreter path with --python.");
+  const [version, virtualEnvironment, monitoring] = JSON.parse(result.stdout);
+  if (!monitoring) throw Error("Function profiling requires Python 3.12+ with sys.monitoring. Select it with --python.");
+  return {executable,runtime:{version,virtualEnvironment,selection:option === undefined ? "default" : "explicit"}};
+}
 export function inventory(zip, slug, hash) {
   if (!/^[\w.-]+$/.test(slug) || !/^[a-f0-9]{64}$/.test(hash)) throw Error("Expected problem and archive SHA-256.");
   const result = spawnSync(python(),["-I","-B",path.join(here,"probe.py"),"archive",path.resolve(zip),slug,hash],

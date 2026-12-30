@@ -1,12 +1,12 @@
 # Master Generic Competition Build Roadmap
 
-**Version 2.4 · 2026-12-28**
+**Version 2.10 · 2026-12-30**
 
 **One hypothesis per comparison. Keep an independently verified champion ready at every step.**
 
 This is a unified, project-agnostic engineering roadmap and checklist for any future software, data, machine-learning, systems, or mathematical competition. It synthesises cross-project build lessons into one clean, intuitively ordered lifecycle with explicit repeat loops, diagnostic loop-back triggers, separate evidence states and engineering decisions (K3 tri-state notation optional — only if required by the project or instructed), and copy-pasteable companion templates.
 
-Use this document as the master reference and the [Everyday Build Checklist](EVERYDAY-BUILD-CHECKLIST.md) for day-to-day builds. The stages below are a menu: select those relevant to the project and its risks. Tool, provider, and version-control preferences belong in the **Configurable Project Profile** (Section 1A).
+Read the [shared operating guide](AGENTS.md) alongside the project instructions. Use this document as the master reference and the [Everyday Build Checklist](EVERYDAY-BUILD-CHECKLIST.md) for day-to-day builds. The stages below are a menu: select those relevant to the project and its risks. Tool, provider, and version-control preferences belong in the **Configurable Project Profile** (Section 1A).
 
 ---
 
@@ -162,8 +162,18 @@ project_profile:
   knowledge_base: null              # project's knowledge base; none if unavailable
   knowledge_index: null             # entry index for that knowledge base
   search_and_index_tools: []        # search, code mapping, documentation generation, caches
-  index_exclusions: [".mycomap", ".project-cache", "other derived caches", "work", "sealed holdout"]
+  index_exclusions: [".mycomap", ".project-cache", ".myco-diagnostics", ".myco-hub", ".myco-records", "other derived caches", "work", "sealed holdout"]
   index_refresh_policy: "when relevant sources changed or may be stale"
+  workbench:                      # optional, local only
+    cache_root: null
+    project_id: null
+    adapter: null
+    family_key: null
+    objective_unit: null
+    metric_direction: null        # minimise or maximise
+    comparison_basis: null        # fixed work, fixed budget, or both
+    aggregation_rule: null
+    qualification_reference: null
   workflow_skills: []               # applicable working instructions, including drift checks
   version_control_policy: "project-defined"
   max_worktrees: null               # optional project preference
@@ -201,13 +211,13 @@ project_profile:
 
 ## 1B. Myco Tooling & Knowledge-Base Search How-To
 
-Use the five tools below when the Configurable Project Profile (Section 1A) enables them. If they are disabled or unavailable, use the project's equivalent tools and still complete the four-step knowledge-base search with direct keyword searches. Choose search terms from [Appendix F](#appendix-f--basic-engineering--kb-search-checklist).
+Use the five search and indexing tools below when the Configurable Project Profile (Section 1A) enables them. If they are disabled or unavailable, use the project's equivalent tools and still complete the four-step knowledge-base search with direct keyword searches. Choose search terms from [Appendix F](#appendix-f--basic-engineering--kb-search-checklist).
 
 **Placeholders.** Replace every placeholder before running a command, and keep the quotes around paths that may contain spaces. The commands below work from any directory once the placeholders are replaced.
 
 | Placeholder | Meaning |
 |---|---|
-| `<MYCO_REPO>` | Root of the combined Myco repository containing all five tools |
+| `<MYCO_REPO>` | Root of the combined Myco repository, including the discovery tools, Diagnostics, Hub and Review |
 | `<PROJECT_ROOT>` | Root directory of the current project: `D:\challenges\<app>\` (Section 0.2) |
 | `<KB_ROOT>` | Root directory of the knowledge base |
 | `<PROJECT_NAME>` | Name of a project supported by project-cache |
@@ -253,7 +263,7 @@ node "<MYCO_REPO>/myco/dist/cli.js" check "<KB_ROOT>"
 - Refresh with `index` at setup and after relevant sources or knowledge-base records change. Search also refreshes automatically unless `--no-refresh` is given.
 - In a Git repository, Myco also searches local branches and worktrees by default. `--no-branches` limits the search to the working tree. Read the coverage summary for skipped or unreadable files.
 - Myco writes its index and search results into `<PROJECT_ROOT>/.myco/` (or the corresponding directory under `<KB_ROOT>`). For a strictly read-only directory, use direct `git grep` or `rg`.
-- **Never index `.mycomap` or `.project-cache` directories**, or any other derived cache (`.myco`, `.docgen`, `.lookup-cache`, `.lookupcache`, `.project-cache-config`), and never commit them. Do not index the durable `.lookup-cache-pending/` store either. The five tools exclude these directories automatically; preserve those exclusions when configuring any other indexer.
+- **Never index `.mycomap` or `.project-cache` directories**, or any other derived cache (`.myco`, `.docgen`, `.lookup-cache`, `.lookupcache`, `.project-cache-config`, `.myco-diagnostics`), and never commit them. Exclude `.myco-hub/` and the private durable stores `.myco-records/` and `.lookup-cache-pending/`. Verify exclusions in actual index manifests and preserve original records and diagnostic receipts before cleanup.
 
 ### 1B.3 project-cache — compact shared project information
 
@@ -320,7 +330,29 @@ Complete all four steps before concluding what prior R&D exists. Repeat the sear
    Use `-l` instead of `-n` to list matching files first when there are many hits. Plain `git grep` searches tracked files only; `--untracked` also searches untracked files that are not ignored. If the knowledge base is not a Git repository, use `rg`. Open the relevant original records, including contradictory and failed results, and record relevant hits in the R&D Dependency Register (Appendix E6).
 4. **Investigate zero hits before concluding that no prior R&D exists.** Confirm the directory and spelling, try shorter stems and synonyms, and search for a term known to exist. Check ignore rules (`.gitignore`, `.mycoignore`), file-size caps (mycomap skips content above 1 MiB by default; docgen and project-cache skip files above 2 MiB), hidden archives, result limits, stale or missing indexes, and branch or worktree mismatches (`git -C "<KB_ROOT>" branch --show-current`). Check for ignored or untracked files where authorized, without bypassing secret exclusions. Distinguish a genuine no-match result from a command error. Record the keywords, scope, and outcome; if coverage remains incomplete, record the search as incomplete rather than as proof of absence.
 
+### 1B.7 Read a local diagnostics receipt
+
+For execution evidence and controlled runs, use the [experiment workflow](../myco-diagnostics/docs/experiments.md). The optional coverage importer retains the original observations. The experiment command previews a serial schedule and executes trusted commands only with its execution flag. Supply source and input digests, an independent result checker, normal feature observations and the project's actual budget. The viewer shows per-case results and missing evidence.
+
+When the project uses [Myco Diagnostics](../myco-diagnostics/README.md), identify the project and cache first. To inspect saved receipts, replace `<PORT>` with an unused local port for this project.
+
+```powershell
+node "<MYCO_REPO>/myco-diagnostics/bin/myco-diagnostics.mjs" serve "<PROJECT_ROOT>" --port <PORT>
+```
+
+Serving displays existing observations. Capture or import is a separate operation. Compare the selected run's artifact hash with the target manifest and the profile's workload with the claimed workload. A viewer can hold build history, an older profile and a newer experiment at once. If the adapter is stale, cite the matching archived records and mark the adapter out of date. Preserve prior receipts. Relabelling the adapter cannot supply missing observations.
+
+When a document moves, update the active entry points and check links in both directions. If a frozen receipt recorded an older file hash, preserve it. Record the new location and digest separately. A new path with changed content is a revision.
+
 ---
+
+### 1B.8 Review research and engineering evidence
+
+For a research-only request, use the [search guide](RD-SEARCH-GUIDE.md). Identify the decision, locate original evidence, record competing explanations and state what would disprove the conclusion. An evidence receipt can close this task without a new implementation.
+
+Use the [Hub and Review workflow](MYCO-REVIEW-WORKFLOW.md) to inspect selected project records. Predeclare case identities and families, verify equal outputs within and across orders, and check each receipt against the intended workload, artifact and exit. Keep observed dependencies that the static graph missed. Record reviewer judgements separately from source location and automated checks.
+
+When replay changes, identify which component changed before replacing a baseline. Preserve historical pins. Keep local audit details private and preview the limited summary before an authorised handoff.
 
 ## 2. Lifecycle, Repeat Loops & Diagnostic Loop-Back Triggers
 
@@ -443,9 +475,45 @@ Lift quarantine only after an independent check confirms the restored or repaire
 
 - **Score labels:** Use **`local measured (official formula)`** for local runs that compute the competition's scoring formula, including baseline B0 and the locally scored sealed holdout. Use **`local measured`** for other local measurements, and **`projected`** for estimates (listing all assumptions). Reserve **`official`** strictly for a score returned by the competition organiser or platform. Leave the official score empty (`null`) until such a result exists.
 
+### Workbench evidence and family decisions
+
+Use this comparison when a change affects shared code, routing, an adaptive solver or a result that is close to normal variation. A plain table is sufficient. The [shared engineering guide](AGENTS.md#use-the-workbench-to-make-one-decision) explains how to use these checks.
+
+**First decide which comparison answers the question.** Equal verified work measures time to solution. Equal resources measure the quality achieved within a budget. Use both when an earlier exit, timeout or approximation can reduce completed work. Compare the candidate directly with the eligible incumbent. Measure an external reference or qualifying threshold separately. A better relative result against a changing reference does not establish an improvement over the incumbent.
+
+| Stage | Evidence to retain | What changes the decision |
+|---|---|---|
+| Identify | Project and local cache identity, family, workload digest, build and artifact digest, checker revision, runtime, budget and instrumentation | Defer a comparison if the selected receipt belongs to a different task or an older profile. Label the older evidence and keep it available. |
+| Validate | Planned and observed case keys, duplicates, distinct inputs, repeats, order, exits, verified outputs and actual implementation used | Keep valid recovered output separate from incomplete execution. A fallback producing the same answer can leave the intended branch untested. |
+| Compare | Direct paired measurements, unchanged copy where relevant, inspection of reversals and tails, actual objective and resource costs | Hold a narrow gain when placement, call order or control variation can explain it. Trace only to diagnose and confirm independently with tracing off. |
+| Select | One row per family, plus the project's own aggregate and any qualifying baseline | Preserve unaffected winners. When a shared edit hurts a family, isolate the benefit and recheck the assembled artifact. Test a fresh holdout before promotion. |
+| Recover | Decision, evidence state, regression fixture, withdrawal reason, known-good fallback and condition for retest | Invalidate stale selections after withdrawal. Verify a restart and new input. Record deployment separately. |
+
+**Calculate explicitly.** For the same fixed work and positive times, a reduction from 120 ms to 100 ms is 16.67% less time and 20% more throughput. The denominators differ. Compute the requested ratio within each matched pair before aggregation. Keep repeated measurements of one input together. For zero or signed objectives report the defined score or an absolute change with units. When phases overlap, estimate the maximum end-to-end effect from exposed work. A 25% cut in a non-overlapping phase that takes 4% of the budget can save about 1% overall.
+
+**Keep the viewer generic.** The adapter describes keys, units, metric direction, validation, budgets, aggregation and exclusions. The viewer can show evidence and suggest the next discriminating check. A project that has no per-function profiler can still supply stage or process measurements. Surface missing denominators as unknown and show which receipt each figure came from. Offer a read-only local export with private fields omitted by default. Existing authorisation rules still govern any action.
+
+| Family | Incumbent → trial | Inputs / repeats | Validity / execution | Objective and time | Control / tail | Decision and next test |
+|---|---|---|---|---|---|---|
+| Example A | P → Q | 12 / 2 | Valid / complete | Equal output, 2% less time | Copy varied 3% | Inconclusive · HOLD · repeat on fresh layouts |
+| Example B | P → Q | 12 / 2 | Valid checkpoint / worker failed | Unchanged cost, elapsed unreliable | Crash after save | Disproven completion · REVERT affected route · KEEP TEST |
+
 ---
 
+### Trace a change from input to saved output
+
+Before profiling a conditional feature, use the [generic path coverage check](PATH-COVERAGE-CHECK.md). Record which cases qualify under an independently stated rule. For numerical thresholds, test below, at and above the boundary. For other conditions, vary the triggering property while holding unrelated properties stable. Record the expected and observed decisions per case. A workload with no qualifying case leaves normal execution untested.
+
+Use the [optional offline checker](check-path-coverage.mjs) when project receipts can supply the observations. It classifies the stated evidence for a single feature. The project's own checker remains responsible for validating the result. Compare quality or time only after checking the path that produced the outcome.
+
+1. Before indexing by case or seed, compare raw identities and expected multiplicities with the plan. Include family, input digest, mode and repetition where applicable. Reject extra or missing rows even when counts match. Recompute the IDs of improved and regressed cases as well as the totals.
+2. Follow one case through eligibility → entry → completion → acceptance → saved output. Record the first missing step, alternative explanation and the observation that would resolve it. Compare direct invocation with normal dispatch on either side of an eligibility boundary. A direct probe establishes local behaviour only.
+3. For shared state, replay A → B → A, then repeat with B interrupted. Change the identity or order of equal-sized inputs. Compare both accepted and rejected results with a cold rebuild, including cached indices and any completion flags.
+4. If a verified counterexample invalidates a path, remove the affected path from automatic selection and keep the witness. If the failing subgroup cannot be detected reliably, withdraw the entire affected implementation. Restore it only after replaying the witness, related callers, unseen boundary cases and a forced fallback in the assembled package.
+
 ## 4. Proportional Every-Build Checklist
+
+For a shared change, apply [workbench evidence and family decisions](#workbench-evidence-and-family-decisions) to every affected family. Link to the matching measurements or state which are missing.
 
 Use the [Everyday Build Checklist](EVERYDAY-BUILD-CHECKLIST.md) for routine work. Mark each item `DONE`, `BLOCKED`, or `N/A` with evidence; unknowns stay open; never claim a tool ran without output. Give a short reason for conditional items marked `N/A`.
 
@@ -492,6 +560,24 @@ Run this check whenever a build produces a new finding: a measurement, disproof,
 | | | yes / no | | | | | | |
 
 ---
+
+### Diagnostic checks before a decision
+
+Select checks relevant to the claim. Record the artifact, workload, comparison and unresolved limits in the project receipt.
+
+| Observation | Independent check | Decision |
+|---|---|---|
+| Several repositories support a claim | Compare upstream history, paths and file hashes. Locate the primary implementation, test and raw measurement. | Count shared origins once. Label unreplicated findings as leads. |
+| The workbench shows no gaps | Match the project root and source digest. Compare the expected module inventory with imports and observed calls. | Report missing modules, uncalled definitions and broken instrumentation separately. Limit coverage claims to the measured workload. |
+| A profile uses a different runtime, misses dependencies or diverges from the expected output | Select the workload's runtime explicitly where supported. Compare the observed version, dependency lock and output digest with the baseline. | Treat incomplete or different work as a diagnostic. Use verified, uninstrumented runs for speed claims. |
+| A run finishes unusually quickly | Check every worker exit, timeout and fallback. Independently validate the output. Replay a controlled child failure. | Exclude incomplete runs from timing comparisons even if the supervisor succeeds. |
+| A watch ends or its supervisor disappears | Record the last observation time, worker exit, supervisor exit and output verification separately. Check the correct OS process identity. | A finished watch is an observation result. An unobserved target exit remains unknown, including when a recovered output verifies. |
+| A host crashes during a run | Preserve logs and any crash dump, record boot time and the active phase, and review available resource and system events. | Timing and a bugcheck code establish neither responsibility nor root cause. Treat unreadable or incomplete dumps as missing evidence. |
+| A cache returns the right count | Permute source rows, retain the cache, then rebuild cold. Compare ordered identities and offsets with a direct scan. | Reject stale results and keep the permutation as a regression case. |
+| Two candidates beat a common reference | Pair them directly on identical cases in alternating order. Isolate competing workloads and retain raw times. | Use paired differences and the predeclared threshold. Hold if the result reverses or remains within noise. |
+| A worked example gives the expected total | Independently derive each term. Mutate one convention, then introduce a compensating error. | Require the checker to localise both errors. Evaluate comprehension separately with reader evidence. |
+
+For a fresh review, give the reviewer the goal, authorised scope, artifact identity and original sources. Ask which claim is least supported, which observation could disprove it and which check they actually ran. Keep project-specific prompts with the project.
 
 ## 5. Build-by-Build Roadmap (Builds 00–18)
 
@@ -726,6 +812,8 @@ Each improvement cycle that changes a frozen app starts a new `apps/<version>/` 
 ### A1. Copy-Paste Prompt to Start Every Build
 ```text
 Work only in D:\challenges\<app>\ (replace <app> with [project folder name]) on [competition name].
+Project instructions, active holds and latest receipt: [paths and scope]
+Expected workload and evidence of coverage: [inputs, modules, trace and digest]
 Current app version: [v1.0.0 or other recorded version]. Target app version: [same open version or new version].
 Objective: [official metric and direction].
 Controlling rules: [official source/local copy and version/date].
@@ -755,6 +843,9 @@ Keep built, tested, packaged, submitted, acknowledged, and officially scored as 
 ### A2. End-of-Build Short Report Table
 | Field | Required answer |
 |---|---|
+| **Comparison identity** | Project, artifact, family, input digest, policy, profile receipt, distinct inputs and repeats |
+| **Path coverage** | Independent eligibility rule and units, qualifying and excluded cases, boundary probes, source of the final result and remaining gaps |
+| **Execution and result** | Intended and observed route, first missing step, direct versus normal evidence, completion, validated output, affected case IDs, unchanged control and worst case |
 | **Build & champion** | Build ID, experiment ID, release number (if any), `apps/<version>/` path, parent champion revision/archive, date, owner |
 | **Hypotheses & changes** | One hypothesis and one lever per isolated comparison, frozen controls, promotion threshold, falsifier |
 | **Tools, plugins & R&D** | Indexes refreshed, plugins/bespoke evaluated, R&D/reviewers verified or unavailable |
@@ -939,6 +1030,8 @@ Run every mutant in an **isolated disposable copy** against a passing baseline, 
 | **Stale cache / version** | Return cached output after mutating content at same key | Same-key content-mutation & version-bump invalidation test |
 | **Constraint / expiry** | Remove one hard constraint or accept expired/late candidate | Deliberately infeasible & post-deadline fixtures |
 | **Duplicate retry / routing** | Process identical retry twice or route to wrong worker | Byte-for-byte parity for deterministic retries; incumbent preservation, stale/duplicate rejection, and deadline compliance for time-limited or stochastic optimizers |
+| **Receipt integrity** | Replace a missing case with a duplicate, keep a stale success flag, or pair a receipt from a different cache | Check exact keys and result evidence before aggregation. Preserve the incomplete receipt with the specific reason. |
+| **Hidden recovery** | Return a verified checkpoint after a deliberate worker failure or force the wrong route with a correct answer | Preserve the valid output. Mark the failed execution or missed branch separately and exclude the unsupported timing claim. |
 
 ### D2. Mutation Register Table
 | Fault ID | Target file & line | Deliberate fault | Expected assertion | Outcome (`killed` / `survived` / `equiv` / `timeout` / `invalid`) | Regression test added | Clean restore & hash verified? | Restoration verified by & clean rerun evidence |
@@ -1054,3 +1147,10 @@ Search each keyword separately. `idempot` and `falsif` are word stems: use subst
 | 2.2 | 2026-12-28 | Made K3 evidence optional: added the `k3_evidence_mode` toggle to the Configurable Project Profile and `k3_mode` to the build record; made `verified` / `inconclusive` / `disproven` the universal evidence states, with K3 `+1 / 0 / -1` used only when required by the project or explicitly instructed; flagged K3 as optional in the phase overview, B00, B03, B13, the every-build prompt, report and ledger templates, while keeping fail-closed validation, separation of evidence from action, and no promotion of unverified claims. Added an explicit new-R&D registration check and lightweight registration format (Section 4.3, B07, B18, build record, Appendix E6a); added per-build `notes`, `issues_occurred`, and `changes_made` to the every-build checklist, start prompt, short report, YAML record, and Appendix E2a. |
 | 2.3 | 2026-12-28 | Added Section 1B with commands for all five Myco tools and the mandatory four-step knowledge-base search; added Appendix F, the Basic Engineering & KB-Search Checklist, with linked checks in the every-build routine, B01, B05, B07, the start prompt, and the Everyday Build Checklist. |
 | **2.4** | **2026-12-28** | Added Section 0 with the direct plan, the standard project layout under the challenges root, the mapping of existing artifacts, and the balance between building and bounded R&D; made downloading and documenting the task the first job in B00–B01; added versioned app, documentation, and export folders throughout the roadmap, start prompt, ledgers, and Everyday Build Checklist. |
+| **2.5** | **2026-12-30** | Linked the shared guide and added diagnostic checks for source independence, coverage, worker failures, stale caches, paired timing and worked examples. |
+| **2.5 supplement** | **2026-12-30** | Added lessons on incomplete observation, independent exit and output evidence, and host-crash recovery without assuming causation. |
+| **2.6** | **2026-12-30** | Added optional workbench identity, paired comparisons by family, control and recovery tests, and evidence fields shared with the everyday checklist. |
+| **2.7** | **2026-12-30** | Added local receipt checks, case identity checks before indexing, direct versus normal dispatch, interrupted cache reuse and restoration criteria. |
+| **2.8** | **2026-12-30** | Added the generic eligibility, execution and output contribution check, with a manual checklist and optional offline JSON checker. |
+| **2.9** | **2026-12-30** | Linked workbench 0.3 execution evidence, independent result verification, serial controlled comparisons and retained experiment receipts. |
+| **2.10** | **2026-12-30** | Added research-only decisions, a keyword guide, Hub and Review checks, private record handling and comparison controls. |
