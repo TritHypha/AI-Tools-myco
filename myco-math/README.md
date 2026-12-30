@@ -1,3 +1,55 @@
+# Myco Math
+
+Check named calculations locally and send a reviewer only the relevant differences. This module uses exact rational arithmetic on supplied strings. Use Myco Numerics instead for absolute tolerances on rounded measurements. Optional Lean checks cover closed arithmetic comparisons. Model validity requires separate review.
+
+## Quick start
+
+Add a record to the records array in the project's .myco-records/project.json. Start an empty project with `node myco-hub/cli.mjs init PROJECT` if necessary.
+
+~~~json
+{
+  "id":"invoice","tool":"math","title":"Invoice reconciliation",
+  "variables":{"units":"3","price":"4"},
+  "steps":[
+    {"name":"quantity","op":"sum","args":["$units"],"expected":"3"},
+    {"name":"rate","op":"sum","args":["$price"],"expected":"4"},
+    {"name":"cost","op":"product","args":["$quantity","$rate"],"expected":"12"}
+  ]
+}
+~~~
+
+Run from the combined checkout, replacing PROJECT with a local project path.
+
+~~~powershell
+node myco-math/cli.mjs PROJECT invoice
+node myco-math/cli.mjs PROJECT invoice --step cost
+node myco-math/cli.mjs PROJECT --all --full
+node myco-math/cli.mjs PROJECT --all --cache
+node myco-math/cli.mjs PROJECT --all --html | Set-Content -Encoding utf8 report.html
+node myco-hub/cli.mjs refresh PROJECT
+~~~
+
+The linked executable is `myco-math`. The JS export is `myco/math`. Use analyze(record), compact(result), or evaluator() to create a fresh memoizing function. For a quick AI check start with compact output. Use --step for a single row. That row can pass while the record fails. Exit codes are 0 for all matched, 2 for any failed expectation, and 1 for invalid input. A report with discrepancies is still produced for exit 2. Use the local Hub Mathematics tab for expandable results, failure filters and full JSON. Restart existing viewers to load the updated registry. The registry participates in computation identities, so review any changed pins before replacing them.
+
+## Operations
+
+Supply decimal, integer or fraction strings such as "-0.25", "0" and "-1/4". Scientific notation, JSON numbers, zero divisors and executable expressions are rejected. Reference variables or earlier steps by prefixing a name with $. Use ASCII letters first and then letters, digits or underscores up to 48 characters. No forward references. Every step requires a separate literal expected value. Downstream steps use actual values even after mismatches.
+
+| Operation | Arguments |
+|---|---|
+| sum, product | 1–64 operands |
+| difference, divide | Two operands in order |
+| power | Base and integer exponent 0–256, excluding zero to zero |
+| factorial | Integer 0–500 |
+| det | 1–12 square rows, for example [["0","1"],["1","0"]] |
+
+Records support 128 variables, 128 steps and literals up to 500 characters. Reduced intermediate integers have an 8192-character binary limit including sign. Results are reduced fractions or integers. Tables show terminating decimals when exact within 18 places. Large calculations can fail at an intermediate bound even if a final value is small.
+
+## Controls and performance
+
+For the example, replace variables with {"units":"6","price":"2"} in a Mutation trial and expect "control failed". The final cost still matches. Declare separate reference checks for every input whose correctness matters. Derive expectations independently. No automatic search, model calls or external uploads occur.
+
+Hub refresh writes full results under .myco-hub/math/latest.json. The CLI evaluates current records each call. Optional --cache reuses identical resolved determinants, powers and factorials within one invocation only. It checks expectations again and retains at most 128 entries with keys up to 16384 characters each. Skip it for mostly unique inputs. Run `node myco-math/bench.mjs` for a synthetic in-process comparison with alternating order, two warmup rounds and 20 measured rounds. Timings exclude startup and file reads. Output bytes are a proxy for context size, not an exact token count. Compact mode may save little if most steps fail. All outputs can contain private values.
 
 ## Incremental review and visualisation
 
@@ -5,7 +57,7 @@ All input files are relative to PROJECT. Use --graph to see each step's direct p
 
 ~~~powershell
 node myco-math/cli.mjs PROJECT invoice --graph
-'{"units":"4"}' | Add-Content PROJECT/patch.json
+'{"units":"4"}' | Set-Content PROJECT/patch.json
 node myco-math/cli.mjs PROJECT invoice --revise patch.json
 '{"variable":"units","values":["1","2","3","4"]}' | Set-Content PROJECT/samples.json
 node myco-math/cli.mjs PROJECT invoice --explore samples.json | Set-Content -Encoding utf8 PROJECT/explore.html
