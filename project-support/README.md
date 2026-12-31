@@ -1,5 +1,7 @@
 # Myco project support
 
+[Writing standards and reference libraries](WRITING-AND-REFERENCE-LIBRARY.md) | Start with ISO 24495-3 for mixed-audience science explanations. Use ASD-STE100 as the procedural fallback.
+
 Start with the [operating guide](AGENTS.md) and the active project's own instructions. Use the [everyday checklist](EVERYDAY-BUILD-CHECKLIST.md) while working and the [master roadmap](MASTER-COMPETITION-BUILD-ROADMAP.md) for planning and release review.
 
 | Question | Where to start | Evidence to retain |
@@ -39,3 +41,13 @@ Exclude these folders from discovery and public packages. Check the actual archi
 ## Verify the shared tools
 
 From the Myco repository root run `npm run test:hub`, `npm run test:space` and `node --test project-support/check-path-coverage.test.mjs`. The [synthetic walkthrough](MYCO-REVIEW-WORKFLOW.md#try-a-disposable-example) exercises the review commands without using a live project.
+
+[Project numerical stress tests](../myco-numerics/PROJECT.md) cover discovery, replay, precision risks, checksum review and the private Hub dashboard.
+
+[Technical writing and reader comprehension](TECHNICAL-WRITING.md) · [Printed precision checks](../myco-numerics/DOCUMENT.md)
+
+[Review terminology](../myco-language/README.md) and [check source bindings](../myco-reference/README.md) before a reader trial. Keep any worked solution separate from scored materials.
+
+For numerical traces, use the [pattern checks](NUMERICAL-PATTERNS.md) to test reversals, repeated steps, prime indices, π, normalised rates and chart effects when relevant.
+
+[Comparing projections, crossings and physical limits](PROJECTIONS-AND-LIMITS.md) includes XYZ controls, recurrence tests, absolute zero and high-temperature limits.

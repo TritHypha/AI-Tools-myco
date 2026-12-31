@@ -55,3 +55,7 @@ For a scored release, use the [release and scoring guide](RELEASE-AND-SCORING.md
 Use the active project’s own evidence index or research receipt. For a portable snapshot, keep originals with their digests, supply relative links in a separate reading copy, and verify it from another directory. Private snapshots are local and need their own backup. Check the date and package before applying a historical decision.
 
 Record the decision, supporting paths, checks run and skipped, failures, remaining uncertainty and the next falsifying test. Decide separately whether to accept the claim, retain the change and keep the test. Link the receipt from the local project entry point. Keep credentials, private datasets and sealed examples out of shared guidance.
+
+For numerical traces, use the [pattern checks](NUMERICAL-PATTERNS.md) to test reversals, repeated steps, prime indices, π, normalised rates and chart effects when relevant.
+
+For overlapping or recurring points, [compare XYZ, velocity and acceleration](PROJECTIONS-AND-LIMITS.md). For large text, [check the cache and request a bounded window](../myco-token-watcher/CACHE.md). Keep [approved research sources](../myco-research/SOURCES.md) separate from cache maintenance.

@@ -81,3 +81,13 @@ Keep a warm start, verified incumbent, solver bound, solver status, timeout and 
 Record the capability and revision, selected environment, input and source identities, intended invocation, positive and failure controls, actual results, skipped checks, limits and next falsifying test. State independently whether to retain the implementation, accept the claim and keep the regression test. Link from the project's evidence entry point.
 
 Readiness can remain partial after useful checks pass. Prefer a project formula, constraint adapter or configuration change when that closes the gap. Propose another shared tool only after showing which required behaviour the existing capabilities cannot provide.
+
+For numerical traces, use the [pattern checks](NUMERICAL-PATTERNS.md) to test reversals, repeated steps, prime indices, π, normalised rates and chart effects when relevant.
+
+For ordinary differential equations, [myco-maths-simulation](../myco-maths-simulation/README.md) compares three step sizes, energy drift and sampled bond crossings. Use [myco-trace](../myco-numerics/TRACE.md) for compact error summaries. Keep equations and acceptance tolerances in project plans.
+
+## Large inputs and model checks
+
+Use [myco-token-watcher](../myco-token-watcher/README.md) for text over 100,000 tokens or a task total from supplied event deltas. Keep file size separate from observed usage. Decide on a question before summarising. Check any reduction against the raw evidence. Use [myco-trace](../myco-numerics/TRACE.md) for decimal tolerances, peak rows and returns to tolerance.
+
+Use [myco-maths-simulation](../myco-maths-simulation/README.md) for step refinement and [myco-maths-theories](../myco-maths-theories/README.md) for arithmetic identities over sampled states. Include an intentionally false control. Check physical constraints separately from conservation. [myco-maths-quantum-correlations](../myco-maths-quantum-correlations/README.md) compares two-setting probability tables, including a hypothetical post-quantum model. It has no dependency on the classical simulator.

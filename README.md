@@ -212,3 +212,19 @@ npm run test:all
 ## Licence
 
 Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+[Language](myco-language/README.md) and [Reference](myco-reference/README.md) connect terminology to source locations. [Myco Hub](myco-hub/README.md) shows the results beside [printed calculations](myco-numerics/DOCUMENT.md). Run `npm run test:writing` for focused controls.
+
+[Check numerical patterns and create offline HTML](project-support/NUMERICAL-PATTERNS.md) with myco-stability, myco-primes, myco-pi and myco-visual.
+
+For long numerical traces use [myco-trace](myco-numerics/TRACE.md) to inspect the first excursion, return, worst error and a small window of source rows.
+
+For ordinary differential equations, [myco-maths-simulation](myco-maths-simulation/README.md) compares three step sizes, energy drift and sampled bond crossings. Use [myco-trace](myco-numerics/TRACE.md) for compact error summaries. Keep equations and acceptance tolerances in project plans.
+
+## Large inputs and model checks
+
+Use [myco-token-watcher](myco-token-watcher/README.md) for text over 100,000 tokens or a task total from supplied event deltas. Keep file size separate from observed usage. Decide on a question before summarising. Check any reduction against the raw evidence. Use [myco-trace](myco-numerics/TRACE.md) for decimal tolerances, peak rows and returns to tolerance.
+
+Use [myco-maths-simulation](myco-maths-simulation/README.md) for step refinement and [myco-maths-theories](myco-maths-theories/README.md) for arithmetic identities over sampled states. Include an intentionally false control. Check physical constraints separately from conservation. [myco-maths-quantum-correlations](myco-maths-quantum-correlations/README.md) compares two-setting probability tables, including a hypothetical post-quantum model. It has no dependency on the classical simulator.
+
+[Large-file cache commands](myco-token-watcher/CACHE.md) · [Research source tracker](myco-research/SOURCES.md) · [Projection and temperature checks](project-support/PROJECTIONS-AND-LIMITS.md)

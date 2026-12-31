@@ -1,0 +1,79 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Myco visual</title><style>
+*{box-sizing:border-box}body{--tone:#006f64;--ink:#173238;--line:#d7e2de;--warn:#ac4221;background:#f1f5f2;font:15px/1.45 system-ui,sans-serif;color:var(--ink);margin:0}
+body.blue{--tone:#265daf}body.plum{--tone:#82478a}main{max-width:1080px;margin:4vh auto;padding:0 4%}header,.row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+h1{font:normal clamp(27px,4vw,42px) Georgia,serif;letter-spacing:-1px;margin:9px 0 14px}small{font-weight:700;color:var(--tone);letter-spacing:1.6px}
+article{background:white;padding:clamp(12px,3vw,26px);border-radius:14px;border:1px solid var(--line);margin:14px 0}
+button,select{font:600 14px system-ui;border:1px solid #c7d5d1;background:white;color:var(--ink);padding:9px;border-radius:7px;max-width:100%;cursor:pointer}button:hover{border-color:var(--tone);color:var(--tone)}button:disabled{opacity:.45}
+#plot{touch-action:pan-y;cursor:crosshair}svg{display:block;width:100%}input{accent-color:var(--tone);width:100%;margin:16px 0}
+#reading{font:600 16px/1.5 Consolas,monospace;color:var(--tone);overflow-wrap:anywhere}#status{font-weight:600}#jumps{justify-content:flex-start}#sum{color:#476063}#note{padding:14px;border-left:3px solid var(--tone);background:#e5efed}#legend{color:var(--warn);font-size:13px}p:empty,[hidden]{display:none}
+</style></head><body><main><small>MYCO &nbsp; / &nbsp; OFFLINE REPORT</small><header><h1 id="title"></h1><select id="select" aria-label="Series"></select></header>
+<article><div class="row"><b id="place"></b><button id="zoom">Show all</button></div><div id="plot"></div>
+<div id="legend"></div><input id="cursor" type="range" min="1" aria-label="Sample number"><div class="row"><span id="reading"></span><span id="status"></span></div>
+<p id="sum"></p><div class="row" id="jumps"></div></article><p id="note"></p></main>
+<script type="application/json" id="source">@@DATA@@</script><script>
+const $=id=>document.getElementById(id),input=JSON.parse($('source').textContent);
+const stable=input.template==='stability',bars=input.template==='bars';
+document.body.className=input.theme;document.title=$('title').textContent=input.title;
+let r,i,focus,locate;
+input.series.forEach((s,j)=>$('select').add(new Option(s.title,j)));
+function go(n){i=Math.max(1,Math.min(n,r.samples.length));$('cursor').value=i;draw()}
+function setup(){
+ r=input.series[+$('select').value];$('cursor').max=r.samples.length;
+ $('jumps').replaceChildren();
+ function jump(label,n){if(!n)return;const b=document.createElement('button');b.textContent=label+' '+n;b.onclick=()=>go(n);$('jumps').append(b)}
+ let t=1;focus=false;
+ if(stable){
+   const e=r.episodes[0];t=e?.lost||r.firstMatch||1;focus=r.samples.length>21;
+   $('sum').textContent='Reference '+r.reference+' ('+r.basis+') · '+r.episodes.length+' losses · '+r.returns+' returns · '+r.conflicts+' interval conflicts.';
+   $('note').textContent='An observed return only describes these samples. An interval match uses the supplied bounds and assumes they are valid. A final run of matches alone cannot establish convergence.';
+   $('legend').textContent='Orange marks a departure from the reference. The dashed line is the rounded reference.';
+   jump('First match',r.firstMatch);jump('First loss',e?.lost);jump('Return',e?.returned);jump('Final run starts',r.observedSuffix);jump('Bounded match',r.firstBoundedMatch);
+   for(const [label,sign] of [['Previous event',-1],['Next event',1]]){
+     const events=r.episodes.flatMap(e=>[e.lost,e.returned]).filter(Boolean);
+     if(events.length>2){const b=document.createElement('button');b.textContent=label;b.onclick=()=>go(sign===1?(events.find(x=>x>i)||events[0]):([...events].reverse().find(x=>x<i)||events.at(-1)));$('jumps').append(b)}
+   }
+ }else{$('note').textContent='Values are drawn at equally spaced samples. Use the slider to read the original decimal strings.';focus=bars&&r.samples.length>24}
+ $('zoom').hidden=r.samples.length<=21;go(t)
+}
+function draw(){
+ const row=r.samples[i-1],len=r.samples.length;
+ $('place').textContent=stable?input.unit+' '+i+' / '+len:row.label+' · '+input.unit;
+ $('reading').textContent=stable?row.rounded:row.value;
+ $('status').textContent=stable?(row.match?'Match':'Different')+' · interval '+row.bound:'Sample '+i+' / '+len;
+ $('zoom').textContent=focus?'Show all':'Focus on selection';
+ const el=$('plot'),w=Math.max(220,el.clientWidth),h=310,l=17,end=w-17,top=46,base=h-40;
+ const a=focus?Math.max(0,Math.min(len-21,i-11)):0,b=focus?Math.min(len,a+21):len;
+ const values=r.samples.slice(a,b).map(s=>stable?s.rounded:s.value);
+ if(stable)values.push(r.reference);if(bars)values.push('0');
+ const d=values.reduce((p,x)=>Math.max(p,(x.split('.')[1]||'').length),0);
+ const exact=x=>BigInt(x.replace('.',''))*10n**BigInt(d-(x.split('.')[1]||'').length);
+ const v=values.map(exact),min=v.reduce((p,x)=>x<p?x:p),max=v.reduce((p,x)=>x>p?x:p);
+ const X=j=>l+(end-l)*(j+.5)/(b-a),Y=x=>max===min?(base+top)/2:base-(base-top)*Number((x-min)*1000000n/(max-min))/1e6;
+ const style=getComputedStyle(document.body),color=style.getPropertyValue('--tone'),orange='#b54726';
+ const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ svg.setAttribute('viewBox','0 0 '+w+' '+h);svg.setAttribute('role','img');svg.setAttribute('aria-label',r.title);
+ function add(t,attrs,text){const n=document.createElementNS(svg.namespaceURI,t);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(text!==undefined)n.textContent=text;svg.append(n)}
+ function line(x1,y1,x2,y2,stroke,dash=''){add('line',{x1,y1,x2,y2,stroke,'stroke-dasharray':dash})}
+ for(let k=0;k<5;k++){const y=top+(base-top)*k/4;line(l,y,end,y,'#e2e8e5')}
+ const caption=(x,y,text,anchor)=>add('text',{x,y,'text-anchor':anchor,fill:'#496366','font-size':12},text);
+ const trim=t=>t.length<=Math.floor(w/8)?t:'…'+t.slice(-Math.floor(w/8)+2);
+ caption(l,23,'Max '+trim(values[v.indexOf(max)]),'start');caption(l,base+21,'Min '+trim(values[v.indexOf(min)]),'start');
+ if(stable){line(l,Y(exact(r.reference)),end,Y(exact(r.reference)),'#6e7397','5 4')}
+ if(bars){line(l,Y(0n),end,Y(0n),'#95aaa5')}
+ else add('polyline',{points:v.slice(0,b-a).map((n,j)=>X(j)+','+Y(n)).join(' '),stroke:color,'stroke-width':2.6,fill:'none'});
+ for(let j=0;j<b-a;j++){
+   const s=r.samples[j+a],x=X(j),y=Y(v[j]),sel=j+a===i-1;
+   const fill=stable&&!s.match?orange:color;
+   if(sel)line(x,top-6,x,base+7,'#334f5d','3 3');
+   if(bars){let dx=(end-l)/(b-a)*.75;add('rect',{x:x-dx/2,y:Math.min(Y(0n),y),width:dx,height:Math.abs(Y(0n)-y),fill:sel?orange:color})}
+   else if(sel||b-a<=60||stable&&j&&r.samples[j+a-1].match!==s.match)add('circle',{cx:x,cy:y,r:sel?6:3.2,fill,stroke:'white','stroke-width':1});
+ }
+ caption(l,h-1,String(a+1),'start');caption(end,h-1,String(b),'end');caption(w/2,h-1,'Sample number','middle');
+ el.replaceChildren(svg);locate=e=>a+1+Math.max(0,Math.min(b-a-1,Math.floor((e.clientX-el.getBoundingClientRect().left-l)*(b-a)/(end-l))))
+}
+$('select').onchange=setup;$('zoom').onclick=()=>{focus=!focus;draw()};$('cursor').oninput=e=>go(+e.target.value);
+$('plot').onclick=e=>go(locate(e));window.addEventListener('resize',draw);setup();
+</script></body></html>

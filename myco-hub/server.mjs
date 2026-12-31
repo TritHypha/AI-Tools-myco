@@ -1,3 +1,6 @@
+import {equations} from './equation-reports.mjs';
+import {reviews} from './private-reports.mjs';
+import {latest as numericalReport} from '../myco-numerics/project.mjs';
 import {spaceSummary,spaceDetails} from '../myco-space/storage.mjs';
 import {audit} from '../myco-review/index.mjs';
 import http from 'node:http';
@@ -20,6 +23,21 @@ export async function serve(folder,port=0){
       res.writeHead(403).end();return;
     }
     if(req.url==='/'){res.writeHead(200,{'Content-Type':'text/html;charset=utf-8'}).end(html);return;}
+    if(req.url==='/equations'){
+      try{const body=JSON.stringify(equations(root));res.writeHead(200,{'Content-Type':'application/json'}).end(body);}
+      catch{if(!res.headersSent)res.writeHead(422);res.end();}
+      return;
+    }
+    if(req.url==='/writing'){
+      try{const body=JSON.stringify(reviews(root));res.writeHead(200,{'Content-Type':'application/json'}).end(body);}
+      catch{if(!res.headersSent)res.writeHead(422);res.end();}
+      return;
+    }
+    if(req.url==='/numerics'){
+      try{const body=JSON.stringify(numericalReport(root));res.writeHead(200,{'Content-Type':'application/json'}).end(body);}
+      catch{if(!res.headersSent)res.writeHead(422);res.end();}
+      return;
+    }
     if(req.url==='/space'){
       res.writeHead(200,{'Content-Type':'application/json'}).end(JSON.stringify(spaceSummary(root)));return;
     }

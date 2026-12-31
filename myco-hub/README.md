@@ -110,3 +110,15 @@ Use supports, contradicts or unknown for each source and agrees, disagrees, part
 ## Storage and Git
 
 Open **Storage & Git** for the [Myco Space](../myco-space/README.md) snapshot. Use the scanner CLI to refresh it. The Hub reads the most recently completed generation and exposes paths only in a separate local details view. Check the age, skipped paths, comparison scope and release check before using the numbers. The ordinary report and public export remain separate. An older Hub process must be relaunched to load the panel.
+
+[Project numerical stress tests](../myco-numerics/PROJECT.md) cover discovery, replay, precision risks, checksum review and the private Hub dashboard.
+
+## Document review
+
+Run [Language](../myco-language/README.md), [Reference](../myco-reference/README.md) and [printed calculations](../myco-numerics/DOCUMENT.md) in the project. Each is optional. Expand Document review on a newly started Hub. The local /writing route summarizes saved results and shows at most 40 prompts per tool. Refresh checks recorded input digests and the shared library. It does not execute tools. Rerun after a software change. A missing or unreadable report remains separate from a clear result. The ordinary /report payload stays unchanged.
+
+## Equation checks
+
+Expand Equation checks to compare private results for worksheet drift, [inverse calculations](../myco-inverse/README.md), [identifiability](../myco-identifiability/README.md) and [stage mutations](../myco-mutation/STAGES.md). Run `myco-math-drift PROJECT` to refresh the comparison. Changes with an unchanged final value include edits that preserve all numerical results and edits that change an intermediate step. The panel shows up to four affected worksheet names. Open the private report to inspect each edit.
+
+The local /equations route checks input digests and hides results when inputs change or become unreadable. Refresh only reads saved data. Run the affected command again after changing a tool or input. The ordinary report excludes these snapshots.

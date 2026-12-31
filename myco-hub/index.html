@@ -10,9 +10,27 @@ table{border-collapse:collapse;width:100%;margin-top:12px}th,td{text-align:left;
 #storage{overflow-wrap:anywhere}#storage .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin:12px 0}
 .metrics div{padding:12px;border-radius:8px;background:#eff5f1}.metrics strong{display:block;font-size:20px}
 #storage a{color:#135d4d}#storage p{margin:10px 0}#storage .warning{color:#884216}
+#equationBody{overflow-wrap:anywhere}
+#equationBody>div{border-top:1px solid #ccd9d3;padding:10px 0}
+#equationBody strong{display:block}
+#equationBody .attention strong{color:#963612}
+#equationBody ul{margin:5px 0;padding-left:20px}
+#writingBody{overflow-wrap:anywhere;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr));gap:10px;padding:10px 0}
+#writingBody>div{border:1px solid #cedad6;border-top:4px solid #34665b;border-radius:7px;padding:12px;min-width:0}
+#writingBody>div.attention{border-top-color:#b36224}
+#writingBody strong{display:block;font-size:1.05rem;margin-bottom:8px}
+#writingBody small{display:block;margin:6px 0}
+#writingBody ul{padding-left:18px;max-height:280px;overflow:auto}
+#writingBody li{margin:6px 0}
+#numericBody{overflow-wrap:anywhere;padding-top:10px}
+#numericBody .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:12px 0}
+#numericBody .metrics div{padding:12px;background:#eff5f1;border-radius:8px}
+#numericBody .warn{color:#963612}#numericBody table{table-layout:fixed;margin-bottom:14px}
+#numericBody input{padding:8px;max-width:100%;width:100%;border:1px solid #bacfc5;border-radius:6px;margin-top:8px;font:inherit}
+#numericBody pre{max-height:320px;overflow:auto}
 </style>
 <header><strong>Myco Hub</strong><span>Local project review</span><button id="refresh">Refresh</button></header>
-<main><details id="space"><summary>Storage &amp; Git</summary><div id="storage"></div></details><details id="checks"><summary>Evidence and engineering review</summary><button id="audit">Run local checks</button><div id="findings" aria-live="polite"></div></details><h1>Loading project…</h1><p role="status"></p><section><nav aria-label="Modules"></nav><article></article></section></main>
+<main><details id="equationPanel"><summary>Equation checks</summary><div id="equationBody" aria-live="polite"></div></details><details id="writingPanel"><summary>Document review</summary><div id="writingBody" aria-live="polite"></div></details><details id="numericPanel"><summary>Numerical stress tests</summary><div id="numericBody"></div></details><details id="space"><summary>Storage &amp; Git</summary><div id="storage"></div></details><details id="checks"><summary>Evidence and engineering review</summary><button id="audit">Run local checks</button><div id="findings" aria-live="polite"></div></details><h1>Loading project…</h1><p role="status"></p><section><nav aria-label="Modules"></nav><article></article></section></main>
 <script>
 const $=q=>document.querySelector(q);
 let selected='all';
@@ -31,7 +49,7 @@ function readable(value){
 }
 function draw(data){
  $('h1').textContent=data.name;
- $('p').textContent=data.rows.length+' records · '+data.tools.length+' tools · Read-only · '+data.observed;
+ $('p[role=status]').textContent=data.rows.length+' records · '+data.tools.length+' tools · Read-only · '+data.observed;
  $('nav').replaceChildren();$('article').replaceChildren();
  for(const t of [{key:'all',title:'All records'},...data.tools]){
    const rows=data.rows.filter(r=>t.key==='all'||r.tool===t.key);
@@ -129,6 +147,114 @@ $('#audit').onclick=async()=>{
  }catch{if(n===generation)add(pane,'p','Review unavailable. Run the audit command for details.');}
  finally{$('#audit').disabled=false;}
 };
+async function equationChecks(){
+ const box=$('#equationBody');
+ const titles={'math-drift':'Worksheet changes',inverse:'Inverse calculations',identifiability:'Identifiability','mutation-stages':'Stage mutations'};
+ const pending={missing:'No saved run.',unavailable:'Report or inputs unavailable.',outdated:'Inputs changed. Previous results are out of date.'};
+ try{
+  const response=await fetch('/equations');
+  if(!response.ok)throw Error();
+  const rows=await response.json();
+  box.replaceChildren();
+  for(const row of rows){
+   const card=add(box,'div','');
+   if(!['complete','matched','missing'].includes(row.state))card.className='attention';
+   add(card,'strong',titles[row.kind]);
+   if(pending[row.state]){
+    add(card,'small',pending[row.state]+' Run myco-'+row.kind+' PROJECT');
+    continue;
+   }
+   add(card,'div',row.text);
+   if(row.items?.length){
+    const list=add(card,'ul','');
+    for(const item of row.items)add(list,'li',item);
+   }
+   add(card,'small',new Date(row.generated).toLocaleString());
+  }
+  add(box,'small','Private snapshots. Refresh checks input files only. Full reports are in .myco-hub.');
+ }catch{box.textContent='Equation checks are unavailable.'}
+}
+$('#equationPanel').ontoggle=()=>{if($('#equationPanel').open)equationChecks()};
+async function writing(){
+ const box=$('#writingBody');
+ const names={language:['Reader guidance','myco-language'],reference:['Source catalogue','myco-reference'],'document-precision':['Printed calculations','myco-document']};
+ try{
+  const response=await fetch('/writing');
+  if(!response.ok)throw Error();
+  const records=await response.json();
+  box.replaceChildren();
+  for(const r of records){
+   const [title,command]=names[r.kind],card=add(box,'div','');
+   const ok=['clear','matched'].includes(r.state);
+   if(!ok)card.className='attention';
+   add(card,'strong',title);
+   if(['missing','unavailable','outdated'].includes(r.state)){
+    add(card,'div',({missing:'No report yet.',unavailable:'Cannot read the report or its inputs.',outdated:'Inputs changed. Previous results are out of date.'})[r.state]);
+    add(card,'small','Run '+command+' PROJECT');
+    continue;
+   }
+   add(card,'div',r.summary);
+   add(card,'small',new Date(r.generated).toLocaleString());
+   add(card,'div',ok?'No flags in the configured checks.':r.count+' items to review');
+   if(r.items.length){
+    const ul=add(card,'ul','');
+    for(const x of r.items)add(ul,'li',x.file+(x.line?' · line '+x.line:'')+' — '+x.message);
+    if(r.count>r.items.length)add(card,'small','See the private report for remaining items.');
+   }
+  }
+ }catch{box.textContent='Document review is unavailable.'}
+}
+$('#writingPanel').ontoggle=()=>{if($('#writingPanel').open)writing()};
+async function numerical(){
+ const pane=$('#numericBody');
+ pane.textContent='Reading the private numerical report…';
+ try{
+  const response=await fetch('/numerics');
+  if(!response.ok)throw Error();
+  const r=await response.json();
+  if(r.state==='missing'){pane.textContent='No saved stress run. Use myco-numerics PROJECT to create one.';return}
+  pane.replaceChildren();
+  const t=r.totals,m=r.manifests;
+  add(pane,'strong',r.state.toUpperCase()+' · '+new Date(r.generated).toLocaleString()).className=r.state==='matched'?'':'warn';
+  if(r.toolChanged)add(pane,'div','The tool has changed since this run. Refresh the evidence from the CLI.').className='warn';
+  add(pane,'div','Saved inputs · '+r.reports.length+' suites · '+r.pinned.length+' pinned baselines · '+r.scope.skipped.length+' skipped paths');
+  const metrics=add(pane,'div','');metrics.className='metrics';
+  for(const [label,n] of [['Decimal checks',t.decimal],['Binary32 plans',t.binary],['Unexpected cases',t.unexpected],['Unique boundary probes',t.uniqueBoundaryTests],['Totals hiding errors',r.hidden.length],['Manifest issues',m.issues.length]]){
+   const item=add(metrics,'div',label);add(item,'strong',n.toLocaleString())
+  }
+  add(pane,'div',t.decimalFailed+' decimal and '+t.binaryFailed+' binary32 limits failed, including expected controls. '+t.boundaryTests+' boundary comparisons · '+t.boundaryFailed+' boundary errors · '+t.unsupported+' unsupported probes.');
+  add(pane,'h3','Precision against the original decimal');
+  const table=add(pane,'table',''),head=add(table,'tr','');
+  for(const title of ['Format','Loss above tolerance','Verdict changes','Overflow / underflow'])add(head,'th',title);
+  for(const [format,f] of Object.entries(r.formats)){
+   const tr=add(table,'tr','');
+   for(const v of [format,f.loss,f.changedVerdict,f.overflow+' / '+f.underflow])add(tr,'td',v)
+  }
+  add(pane,'p',t.readings.toLocaleString()+' total and component readings · '+r.uniqueReadings+' unique decimal triples. '+t.decimalOutside+' outside tolerance before conversion. Repeated examples count separately.');
+  function list(label,items,open=false){
+   const d=add(pane,'details','');d.open=open&&items.length>0;add(d,'summary',label+' · '+items.length);
+   if(!items.length)return;
+   const input=add(d,'input','');input.type='search';input.placeholder='Filter '+label.toLowerCase();input.setAttribute('aria-label',input.placeholder);
+   const pre=add(d,'pre','');
+   function drawRows(){
+    const hits=items.filter(x=>x.toLowerCase().includes(input.value.toLowerCase()));
+    pre.textContent=hits.slice(0,80).join('\n\n')+(hits.length>80?'\nShowing 80 of '+hits.length+' matches. Narrow the filter.':'');
+   }
+   input.oninput=drawRows;drawRows()
+  }
+  list('Incomplete or unexpected',r.gaps.concat(r.alerts).map(v=>JSON.stringify(v)),true);
+  list('Component mismatches',r.hidden.map(v=>v.file+' · '+v.id+'\n'+v.failed.join(', ')+' · '+(v.matches.length?'equal '+v.matches.join(' and '):'total passes, formula unconfirmed')));
+  list('Conversion risks',r.risks.map(v=>v.file+' · '+v.id+' / '+v.field+' · '+v.format+' · '+v.state+'\n'+v.actual+' vs '+v.expected+' ± '+v.tolerance+' · '+(v.within?'passes':'fails')));
+  add(pane,'div',m.matched.toLocaleString()+' of '+m.checked.toLocaleString()+' manifest entries matched · '+m.uniqueFiles.toLocaleString()+' unique files');
+  list('Manifest coverage',m.sources.map(x=>x.file+' · '+x.sha256));
+  list('Checksum exceptions',m.issues.map(v=>[v.state,v.file,v.rel,v.want,v.got].filter(Boolean).join('\n')),true);
+  list('Conflicting historical digests',m.conflicting);
+  list('Suite coverage',r.reports.map(x=>x.file+' · '+x.tests+' checks · '+x.failedLimits+' failed limits · '+x.unexpected+' unexpected'));
+  list('Skipped paths',r.scope.skipped);
+  add(pane,'div','Read-only snapshot. Run myco-numerics PROJECT again after changing inputs.');
+ }catch{pane.textContent='Numerical report unavailable or invalid. Check the local CLI.'}
+}
+$('#numericPanel').ontoggle=()=>{if($('#numericPanel').open)numerical()};
 async function storage(){
  const pane=$('#storage');
  pane.textContent='Reading the last completed scan…';
@@ -160,11 +286,14 @@ async function storage(){
  }catch{pane.textContent='Storage report unavailable. Other project checks remain available.'}
 }
 async function refresh(){
+ if($('#equationPanel').open)equationChecks();
+ if($('#writingPanel').open)writing();
+ if($('#numericPanel').open)numerical();
  storage();
  generation++;$('#findings').replaceChildren();
  $('#refresh').disabled=true;
  try{const response=await fetch('/report');if(!response.ok)throw Error();draw({...await response.json(),observed:new Date().toLocaleTimeString()})}
- catch{$('nav').replaceChildren();$('article').replaceChildren();$('p').textContent='Project unavailable. Run inspect in the CLI and check the server.'}
+ catch{$('nav').replaceChildren();$('article').replaceChildren();$('p[role=status]').textContent='Project unavailable. Run inspect in the CLI and check the server.'}
  finally{$('#refresh').disabled=false}
 }
 $('#refresh').onclick=refresh;refresh();

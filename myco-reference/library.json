@@ -1,0 +1,232 @@
+[
+  {
+    "id": "iso-science",
+    "title": "ISO 24495-3:2026, Science writing",
+    "url": "https://www.iso.org/standard/86938.html",
+    "publisher": "ISO",
+    "locator": "Scope",
+    "access": "catalogue",
+    "use": "Check access and permissions before reuse",
+    "reviewed": "2026-12-31"
+  },
+  {
+    "id": "iso-plain",
+    "title": "ISO 24495-1:2023",
+    "url": "https://www.iso.org/standard/78907.html",
+    "publisher": "ISO",
+    "locator": "Scope",
+    "access": "catalogue",
+    "use": "Check access and permissions before reuse",
+    "reviewed": "2026-12-31"
+  },
+  {
+    "id": "iso-symbols",
+    "title": "ISO 80000-2",
+    "url": "https://www.iso.org/standard/64973.html",
+    "publisher": "ISO",
+    "locator": "Scope",
+    "access": "catalogue",
+    "use": "Check access and permissions before reuse",
+    "reviewed": "2026-12-31"
+  },
+  {
+    "id": "asd-ste100",
+    "title": "ASD-STE100 Issue 9",
+    "url": "https://www.asd-ste100.org/assets/files/ASD-STE100_ISSUE9.pdf",
+    "publisher": "ASD",
+    "locator": "Issue 9",
+    "access": "public-link",
+    "use": "Check access and permissions before reuse",
+    "reviewed": "2026-12-31"
+  },
+  {
+    "id": "mit-writing",
+    "title": "MIT Mathematics Project Lab, Writing",
+    "url": "https://ocw.mit.edu/courses/18-821-project-laboratory-in-mathematics-spring-2013/pages/writing/",
+    "publisher": "MIT",
+    "locator": "Writing workshop",
+    "access": "public-link",
+    "use": "Check access and permissions before reuse",
+    "reviewed": "2026-12-31"
+  },
+  {
+    "id": "cambridge-writing",
+    "title": "Cambridge, Gareth Wilkes, A Brief Guide to Mathematical Writing",
+    "url": "https://www.dpmms.cam.ac.uk/~grw46/Writing_Guide.pdf",
+    "publisher": "Cambridge",
+    "locator": "Student guide",
+    "access": "public-link",
+    "use": "Check access and permissions before reuse",
+    "reviewed": "2026-12-31"
+  },
+  {
+    "id": "oxford-writing",
+    "title": "Oxford Mathematical Institute, Part B guidance 2025–26, section 4",
+    "url": "https://www.maths.ox.ac.uk/system/files/attachments/Part%20B%20Projects%20Guidance%202025-26_0.pdf#page=18",
+    "publisher": "Oxford",
+    "locator": "Section 4",
+    "access": "public-link",
+    "use": "Check access and permissions before reuse",
+    "reviewed": "2026-12-31"
+  },
+  {
+    "id": "stanford-writing",
+    "title": "Stanford, Knuth, Larrabee and Roberts, Mathematical Writing",
+    "url": "https://www-cs-faculty.stanford.edu/~knuth/klr.html",
+    "publisher": "Stanford",
+    "locator": "Course notes",
+    "access": "public-link",
+    "use": "Check access and permissions before reuse",
+    "reviewed": "2026-12-31"
+  },
+  {
+    "id": "mit-library",
+    "title": "Mathematics library guide",
+    "url": "https://libguides.mit.edu/c.php?g=176079&p=1159551",
+    "publisher": "MIT",
+    "locator": "Collection overview",
+    "access": "public-link",
+    "use": "Check access and permissions before reuse",
+    "reviewed": "2026-12-31"
+  },
+  {
+    "id": "mit-ocw",
+    "title": "OpenCourseWare",
+    "url": "https://ocw.mit.edu/",
+    "publisher": "MIT",
+    "locator": "Collection overview",
+    "access": "public-link",
+    "use": "Check access and permissions before reuse",
+    "reviewed": "2026-12-31"
+  },
+  {
+    "id": "mit-cognition",
+    "title": "MIT Encyclopedia of the Cognitive Sciences",
+    "url": "https://mitpress.mit.edu/9780262731447/the-mit-encyclopedia-of-the-cognitive-sciences-mitecs/",
+    "publisher": "MIT",
+    "locator": "Collection overview",
+    "access": "catalogue",
+    "use": "Check access and permissions before reuse",
+    "reviewed": "2026-12-31"
+  },
+  {
+    "id": "cambridge-encyclopedia",
+    "title": "Encyclopedia of Mathematics and its Applications",
+    "url": "https://www.cambridge.org/core/series/encyclopedia-of-mathematics-and-its-applications/14161A9F36D6D0C9A650A4F86F74162D",
+    "publisher": "Cambridge",
+    "locator": "Collection overview",
+    "access": "catalogue",
+    "use": "Check access and permissions before reuse",
+    "reviewed": "2026-12-31"
+  },
+  {
+    "id": "oxford-library",
+    "title": "Whitehead Library",
+    "url": "https://www.maths.ox.ac.uk/members/library",
+    "publisher": "Oxford",
+    "locator": "Collection overview",
+    "access": "public-link",
+    "use": "Check access and permissions before reuse",
+    "reviewed": "2026-12-31"
+  },
+  {
+    "id": "oxford-resources",
+    "title": "finding resources",
+    "url": "https://www.maths.ox.ac.uk/members/library/how-find-resources",
+    "publisher": "Oxford",
+    "locator": "Collection overview",
+    "access": "public-link",
+    "use": "Check access and permissions before reuse",
+    "reviewed": "2026-12-31"
+  },
+  {
+    "id": "oxford-physics",
+    "title": "Oxford Research Encyclopedia of Physics",
+    "url": "https://academic.oup.com/edited-volume/61879",
+    "publisher": "Oxford",
+    "locator": "Collection overview",
+    "access": "catalogue",
+    "use": "Check access and permissions before reuse",
+    "reviewed": "2026-12-31"
+  },
+  {
+    "id": "stanford-library",
+    "title": "Mathematics and Statistics",
+    "url": "https://library.stanford.edu/mathematics-and-statistics",
+    "publisher": "Stanford",
+    "locator": "Collection overview",
+    "access": "public-link",
+    "use": "Check access and permissions before reuse",
+    "reviewed": "2026-12-31"
+  },
+  {
+    "id": "stanford-explanation",
+    "title": "Stanford Encyclopedia of Philosophy on mathematical explanation",
+    "url": "https://plato.stanford.edu/entries/mathematics-explanation/",
+    "publisher": "Stanford",
+    "locator": "Mathematical explanation",
+    "access": "public-link",
+    "use": "Check access and permissions before reuse",
+    "reviewed": "2026-12-31"
+  },
+  {
+    "id": "intel-library",
+    "title": "Technical Library",
+    "url": "https://www.intel.com/content/www/us/en/developer/technical-library/overview.html",
+    "publisher": "Intel",
+    "locator": "Collection overview",
+    "access": "public-link",
+    "use": "Check access and permissions before reuse",
+    "reviewed": "2026-12-31"
+  },
+  {
+    "id": "intel-floating",
+    "title": "floating-point reference sheet",
+    "url": "https://www.intel.com/content/www/us/en/developer/articles/technical/floating-point-reference-sheet-for-intel-architecture.html",
+    "publisher": "Intel",
+    "locator": "Floating point arithmetic",
+    "access": "public-link",
+    "use": "Check access and permissions before reuse",
+    "reviewed": "2026-12-31"
+  },
+  {
+    "id": "intel-onemkl",
+    "title": "oneMKL",
+    "url": "https://www.intel.com/content/www/us/en/docs/onemkl/developer-reference-c/2026-0/onemkl-library-overview.html",
+    "publisher": "Intel",
+    "locator": "Collection overview",
+    "access": "public-link",
+    "use": "Check access and permissions before reuse",
+    "reviewed": "2026-12-31"
+  },
+  {
+    "id": "eom",
+    "title": "Encyclopedia of Mathematics",
+    "url": "https://encyclopediaofmath.org/wiki/Elliptic_curve",
+    "publisher": "EMS",
+    "locator": "Elliptic curve",
+    "access": "public-link",
+    "use": "Check access and permissions before reuse",
+    "reviewed": "2026-12-31"
+  },
+  {
+    "id": "nist-dlmf",
+    "title": "NIST DLMF",
+    "url": "https://dlmf.nist.gov/",
+    "publisher": "NIST",
+    "locator": "Collection overview",
+    "access": "public-link",
+    "use": "Check access and permissions before reuse",
+    "reviewed": "2026-12-31"
+  },
+  {
+    "id": "mathworld",
+    "title": "MathWorld",
+    "url": "https://mathworld.wolfram.com/Birch-Swinnerton-DyerConjecture.html",
+    "publisher": "Wolfram",
+    "locator": "Birch-Swinnerton-Dyer conjecture",
+    "access": "public-link",
+    "use": "Check access and permissions before reuse",
+    "reviewed": "2026-12-31"
+  }
+]

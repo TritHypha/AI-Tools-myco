@@ -43,3 +43,5 @@ Show the few fields that determine the decision, then link the affected rows, wo
 If a register fingerprint differs from the live file, preserve both fingerprints and identify the reviewed revision before reusing the claim. Rerun the relevant comparison using pinned inputs. Record arithmetic agreement and byte identity separately. Apply the same check when evaluator logic changes even if the output value stays identical. Keep any private source paths, raw values and historical evidence in the project's own records.
 
 See [project review](MYCO-REVIEW-WORKFLOW.md) for replay and review decisions, and the [everyday checklist](EVERYDAY-BUILD-CHECKLIST.md) for build checkpoints.
+
+For numerical traces, use the [pattern checks](NUMERICAL-PATTERNS.md) to test reversals, repeated steps, prime indices, π, normalised rates and chart effects when relevant.

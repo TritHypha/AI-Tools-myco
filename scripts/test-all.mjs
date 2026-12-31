@@ -6,6 +6,22 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const suites = [
+  ["myco-maths-simulation", ".", ".test.mjs", []],
+  ["myco-research", ".", ".test.mjs", []],
+  ["myco-token-watcher", ".", ".test.mjs", []],
+  ["myco-maths-theories", ".", ".test.mjs", []],
+  ["myco-maths-quantum-correlations", ".", ".test.mjs", []],
+  ["myco-visual", ".", ".test.mjs", []],
+  ["myco-diagnostics", "tests", ".test.mjs", []],
+  ["myco-lab", ".", ".test.mjs", []],
+  ["myco-math", ".", ".test.mjs", []],
+  ["myco-numerics", ".", ".test.mjs", []],
+  ["myco-inverse", ".", ".test.mjs", []],
+  ["myco-identifiability", ".", ".test.mjs", []],
+  ["myco-mutation", ".", ".test.mjs", []],
+  ["myco-language", ".", ".test.mjs", []],
+  ["myco-reference", ".", ".test.mjs", []],
+  ["project-support", ".", ".test.mjs", []],
   ["myco-hub", "test", ".test.mjs", []],
   ["myco", "test", ".test.ts", ["--experimental-strip-types"]],
   ["mycomap", "tests", ".test.mjs", []],

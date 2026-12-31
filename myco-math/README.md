@@ -1,5 +1,7 @@
 # Myco Math
 
+[Track equations and check receipts](PASS.md) · [Stress numerical algorithms](../myco-numerics/STRESS.md)
+
 Check named calculations locally and send a reviewer only the relevant differences. This module uses exact rational arithmetic on supplied strings. Use Myco Numerics instead for absolute tolerances on rounded measurements. Optional Lean checks cover closed arithmetic comparisons. Model validity requires separate review.
 
 ## Quick start

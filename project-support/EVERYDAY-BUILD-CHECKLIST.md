@@ -151,3 +151,5 @@ restoration_evidence: null
 ```
 
 Set `restored_clean` to `true` only after verifying restored file hashes and successfully rerunning the clean verification suite.
+
+For numerical traces, use the [pattern checks](NUMERICAL-PATTERNS.md) to test reversals, repeated steps, prime indices, π, normalised rates and chart effects when relevant.
