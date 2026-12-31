@@ -4,6 +4,7 @@ The watcher builds a seekable block map automatically during its normal full-pro
 
 | Command with PROJECT | Function |
 | --- | --- |
+| `myco-cache-fields` | Rank distinct oversized inputs and repeated copies. With a path and JSON pointer, return a digest-checked field preview. |
 | `myco-cache-index` | Full scan with fresh token counts, block digests and path bindings |
 | `myco-cache-tracker` | Read-only coverage and file metadata check. Use `--deep` to rehash eligible content |
 | `myco-cache-refresh` | Incremental survey. Reuse unchanged file signatures and token counts. `--fresh` forces rebuilding |
@@ -16,11 +17,17 @@ Use the [watcher tokenizer setup](README.md) before indexing or counting changed
 
 ~~~powershell
 myco-cache-refresh .
+myco-cache-fields .
+myco-cache-fields . results/trace.json /samples/0 4
 myco-cache-search . --file results/trace.json --find 'target term'
 myco-cache-search . --file results/trace.json --find 'target term' --read --bytes 512
 myco-cache-search . --file results/trace.json --at 4096 --read
 myco-cache-error-reporter . --deep
 ~~~
+
+The [field reader](fields.mjs) uses the most recent complete project survey. Refresh after changing files. It verifies the selected source digest before parsing JSON or one variable assignment with a JSON literal. It never executes the file. Supply a JSON pointer with escaped keys or array indices. The optional final argument limits previews to 1–20 entries. Narrow a large selection with another pointer. The reply estimates a conservative lower bound for omitted ordinary text tokens from the source count and output byte size. This measures potential input reduction only.
+
+The local process still reads and parses the file, subject to the 32 MiB input limit. A preview truncates long strings and nested structures. Standard JSON parsing uses binary64 and collapses duplicate keys. For exact digits, repeated keys or an evidentiary quote, inspect original bytes via `myco-cache-search`. [Field tests](fields.test.mjs) check stale sources, repeated digests and refusal to execute code.
 
 A case-sensitive literal search on a cold cache verifies the full file and stores a digest-keyed successful offset. Up to 128 offsets are retained. Repeated hits and known byte positions read and verify only the required 8 KiB blocks. No negative results are cached. A miss requires a complete digest-checked read. A changed path signature refuses access until refreshed. Use `--fresh` for full verification when investigating a disputed hit. A fast status check cannot establish content identity if metadata lies. This is a local optimisation for trusted project files. Checksums detect accidental corruption and cannot authenticate a hostile cache.
 

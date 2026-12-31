@@ -12,6 +12,8 @@ Before proposing another plugin, calculator or viewer, apply the [maths and tool
 
 ## Research and reproducibility
 
+Require [equal-footing verification](EQUAL-FOOTING.md) for direct experimental comparisons. Record gain and rounding in order. Keep unresolved cases visible. Verify the actual observations as well as the declared conditions.
+
 For a research-only session, use the [search guide](RD-SEARCH-GUIDE.md) and record what the evidence changes. Finish with a sourced answer, a counterexample or a precise open question. A new build is optional.
 
 Use the [project review workflow](MYCO-REVIEW-WORKFLOW.md) to inspect existing decisions. Preserve durable records and original receipts. When a pin changes, check whether the definition, logic, runtime, inputs, dependencies or output changed. Record a fresh judgement before adopting a replacement.

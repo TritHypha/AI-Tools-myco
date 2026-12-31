@@ -11,6 +11,7 @@ import { refreshForSearch } from "./refresh.mjs";
 import { matchesScope, searchScope } from "./scope.mjs";
 import { savedSettings } from "./cache.mjs";
 import { compareTargets } from "./planes.mjs";
+import { referenceStatus } from "./reference-status.mjs";
 
 const HELP = [
   "mycomap 0.1.0 — Graph-like project intent indexer & X/Y/Z (working tree, branches, worktrees) search.",
@@ -20,6 +21,7 @@ const HELP = [
   "  mycomap search <query> [dir] [options] Refresh if needed and search the current working tree",
   "  mycomap status [dir] [--json]          Show indexed planes, categories, and coverage",
   "  mycomap stale [dir] [--json]           Check stale index entries and doc-vs-code drift",
+  "  --check-refs [--reference-root DIR]   Classify unindexed documentation targets by file presence",
   "  mycomap compare <A> <B> [dir] [--json] Compare two planes/branches/worktrees",
   "  mycomap graph [dir]                    Print visual Mermaid graph covering X, Y, and Z",
   "  mycomap categories                     List the fixed 17-category taxonomy",
@@ -63,6 +65,8 @@ export async function runCli(argv = process.argv.slice(2)) {
     allowPositionals: true,
     options: {
       root: { type: "string" },
+      "check-refs": { type: "boolean", default: false },
+      "reference-root": { type: "string" },
       plane: { type: "string" },
       branch: { type: "string" },
       worktree: { type: "string" },
@@ -176,6 +180,9 @@ async function dispatch(cmd, values, positionals, { runtime, gpu, budget, batchB
   if (cmd === "stale") {
     const dir = path.resolve(values.root || positionals[1] || ".");
     const report = await checkStale(dir);
+    if (report.exists && (values["check-refs"] || values["reference-root"] !== undefined)) {
+      report.references = await referenceStatus(dir, report.docDrift, values["reference-root"]);
+    }
     if (values.json) {
       console.log(JSON.stringify(report, null, 2));
     } else if (!report.exists) {
@@ -184,7 +191,8 @@ async function dispatch(cmd, values, positionals, { runtime, gpu, budget, batchB
     } else {
       console.log("Stale report for " + dir + " (indexed " + report.indexedAt + ")");
       console.log("  Modified: " + report.staleFiles.length + " · Added: " + report.addedFiles.length + " · Removed: " + report.removedFiles.length + " · Doc-drift: " + report.docDrift.length);
-      for (const d of report.docDrift.slice(0, 15)) {
+        if (report.references) console.log("  File presence only: " + JSON.stringify(report.references.counts));
+        for (const d of report.docDrift.slice(0, 15)) {
         console.log("  [DRIFT:" + d.kind + "] " + d.doc + " -> " + d.target);
       }
     }

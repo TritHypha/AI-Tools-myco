@@ -14,6 +14,7 @@ For research-only work, start with the [search guide](RD-SEARCH-GUIDE.md). Save 
 
 ## Core — every experimental build
 
+- [ ] **Compare on equal footing.** [Match the six conditions](EQUAL-FOOTING.md) before scoring. Test a true zero, small opposite signs and a clipped signal. Retain the raw and recorded readings.
 - [ ] **Pin:** Baseline, rules revision, verified fallback, relevant prior decisions and disproofs. Use matching `apps/<version>/`, `documentation/<version>/`, and `exports/<version>/`; start a new version instead of editing a frozen one.
 - [ ] **Search KB (before changing code):** If enabled, use [master 1B](MASTER-COMPETITION-BUILD-ROADMAP.md#1b-myco-tooling--knowledge-base-search-how-to): `AI_INDEX.md` → `mycomap` → singular-keyword grep → explain zero hits; pick 2–4 [Appendix F](MASTER-COMPETITION-BUILD-ROADMAP.md#appendix-f--basic-engineering--kb-search-checklist) domains: cache, memory, timing, routing, numerics, parallel, I/O, recovery, boundary, testing.
 - [ ] **Define:** One hypothesis and one lever per comparison; predeclare controls, threshold, falsifier and budget. A build may contain several isolated comparisons.

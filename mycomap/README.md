@@ -2,6 +2,10 @@
 
 ## Start here
 
+Use `mycomap stale PROJECT --check-refs` to check whether a document target missing from the index exists on disk. Supply `--reference-root DIRECTORY` to check the same relative name under a separate knowledge base when the file is absent locally. Add `--json` for each target. This optional check uses file metadata only, blocks redirected paths and leaves all original warnings visible. An external match needs human verification of the intended reference and content. No external directory is indexed or saved.
+
+Select the folder whose files you want to compare. Inside a larger Git repository, X uses that working folder, Y reads the same relative subtree of each branch, and Z visits its counterpart in other worktrees. A branch predating the folder can be empty. Worktrees without that folder are skipped. To cover siblings, supply the repository root. After upgrading an older nested index, run `index <PROJECT> --branches --worktrees` once and verify the target counts with `status`. Old local cache files outside the active manifest do not count as live targets.
+
 This guide is for anyone, including an AI agent, using mycomap for the first time.
 mycomap is one of five local apps in the combined Myco repository; see the
 [root README](../README.md). The commands in this section start at the

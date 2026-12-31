@@ -2,7 +2,11 @@
 
 Use this workflow when a build needs repeatable arithmetic, a numerical comparison, or a smaller handoff for an AI reviewer. Keep project inputs, original receipts, and the full results in the selected project.
 
+Use [equal-footing verification](EQUAL-FOOTING.md) before ranking methods. Check input identity, precision, available information, time, units and scoring. The [comparison checker](check-equal-footing.mjs) flags differences in recorded conditions. Test the actual calculation separately.
+
 ## Choose the local tool
+
+Run [Myco Maths Watch](../myco-maths-watch/README.md) in each runtime before relying on a maths checker. Its daily check runs on invocation. The [photonics examples](../myco-maths-domain-photonics/README.md) distinguish analogue sign, digital precision and number statistics. For oversized JSON inputs, start with [a verified field preview](../myco-token-watcher/CACHE.md) and keep the original for exact arithmetic.
 
 | Need | Tool | Evidence to retain |
 |---|---|---|

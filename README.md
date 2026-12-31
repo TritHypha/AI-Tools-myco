@@ -2,6 +2,8 @@
 
 Local tools for discovery, documentation, diagnostics and experiments.
 
+[Check the maths tools in each environment](myco-maths-watch/README.md) · [Photonics measurement examples](myco-maths-domain-photonics/README.md) · [Compare on equal footing](project-support/EQUAL-FOOTING.md) · [Read a field from a large input](myco-token-watcher/CACHE.md)
+
 Start with [Myco Hub](myco-hub/README.md) for the central project viewer and eleven reusable modules including [Myco Math](myco-math/README.md). See [Diagnostics](myco-diagnostics/README.md) for runtime measurements. Use the [AI review prompt](project-support/MYCO-HUB-REVIEW-PROMPT.md) to contribute improvements. Keep `.myco-hub/` disposable and back up `.myco-records/` privately.
 
 Use [Myco Space](myco-space/README.md) to review temporary files, storage use and Git exclusions in any local project. Run `node myco-space/cli.mjs PROJECT` and open `.myco-space/index.html`.

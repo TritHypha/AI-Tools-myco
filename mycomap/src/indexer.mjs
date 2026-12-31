@@ -247,6 +247,8 @@ export async function indexDiskTarget(planeInfo, prevTarget, opts) {
 }
 
 export async function indexBranchTarget(gitTop, planeInfo, prevTarget, opts) {
+  const projectPath = planeInfo.projectPath || "";
+  if ((prevTarget?.projectPath || "") !== projectPath) prevTarget = null;
   if (prevTarget && !opts.deep && prevTarget.commit === planeInfo.commit && prevTarget.status === "ok" &&
       prevTarget.classificationRevision === CLASSIFICATION_REVISION) {
     return {
@@ -286,7 +288,8 @@ export async function indexBranchTarget(gitTop, planeInfo, prevTarget, opts) {
     reparsed++;
   };
 
-  const read = await readBranchPlane(gitTop, planeInfo.fullCommit || planeInfo.commit, {
+  // Git ls-tree reports names relative to the current directory by default.
+  const read = await readBranchPlane(path.join(gitTop, projectPath), planeInfo.fullCommit || planeInfo.commit, {
     maxBytes: opts.maxBytes,
     onBlob,
     batchBytes: opts.batchBytes,
@@ -326,6 +329,7 @@ export async function indexBranchTarget(gitTop, planeInfo, prevTarget, opts) {
     token: planeInfo.token,
     branch: planeInfo.branch,
     worktree: null,
+    projectPath,
     commit: planeInfo.commit,
     indexedAt: new Date().toISOString(),
     status: "ok",

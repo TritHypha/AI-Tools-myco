@@ -71,6 +71,11 @@ export async function discoverPlanes(rootDir, opts = {}) {
     return { isGit: false, gitTop: null, primaryBranch: null, planes, errors };
   }
 
+  // Use the selected project, even when its Git repository contains siblings.
+  const projectPath = path.relative(await fs.realpath(gitTop), await fs.realpath(absRoot));
+  if (path.isAbsolute(projectPath) || projectPath.split(path.sep).includes("..")) {
+    throw new Error("Selected project resolves outside the Git working tree");
+  }
   // Current HEAD info for X
   const [headRef, headSha] = await Promise.all([
     runGit(absRoot, ["rev-parse", "--abbrev-ref", "HEAD"]),
@@ -118,6 +123,7 @@ export async function discoverPlanes(rootDir, opts = {}) {
         worktree: null,
         commit: shortSha,
         fullCommit: fullSha,
+        projectPath: toPosix(projectPath),
         isPrimary: name === "main" || name === "master",
       });
     }
@@ -135,7 +141,7 @@ export async function discoverPlanes(rootDir, opts = {}) {
   const wt = opts.worktrees === false ? { code: 0, stdout: "", stderr: "" } : await runGit(gitTop, ["worktree", "list", "--porcelain"]);
   if (wt.code === 0) {
     const blocks = wt.stdout.split(/\r?\n\r?\n/).filter((b) => b.trim());
-    const normRoot = path.resolve(absRoot).toLowerCase();
+    const normRoot = await fs.realpath(gitTop);
     for (const block of blocks) {
       let wtPath = null;
       let wtHead = "";
@@ -149,7 +155,21 @@ export async function discoverPlanes(rootDir, opts = {}) {
       }
       if (!wtPath || isBare) continue;
       const resolvedWt = path.resolve(wtPath);
-      if (resolvedWt.toLowerCase() === normRoot) continue; // Already indexed as X
+      const wtReal = await fs.realpath(resolvedWt).catch(() => null);
+      if (wtReal && !path.relative(normRoot, wtReal)) continue; // Already indexed as X
+      const selectedRoot = path.join(resolvedWt, projectPath);
+      if (projectPath) {
+        if (!wtReal) { errors.push("Unavailable worktree: " + wtPath); continue; }
+        // A linked checkout can predate this project entirely.
+        try { await fs.lstat(selectedRoot); }
+        catch (err) { if (err.code === "ENOENT") continue; throw err; }
+        const selected = await isInsideRoot(wtReal, selectedRoot);
+        if (!selected.ok || path.relative(wtReal, selected.resolved) !== projectPath ||
+            !(await fs.stat(selected.resolved)).isDirectory()) {
+          errors.push("Missing or redirected project in worktree: " + selectedRoot);
+          continue;
+        }
+      }
       planes.push({
         plane: "Z",
         kind: "worktree",
@@ -157,7 +177,7 @@ export async function discoverPlanes(rootDir, opts = {}) {
         name: path.basename(resolvedWt) + " (" + wtBranch + ")",
         token: "worktree__" + encodeToken(resolvedWt),
         branch: wtBranch,
-        worktree: resolvedWt,
+        worktree: selectedRoot,
         commit: wtHead,
         isPrimary: false,
       });
@@ -173,17 +193,20 @@ export async function discoverPlanes(rootDir, opts = {}) {
  * Detect uncommitted / untracked files in a disk worktree (read-only git status).
  */
 export async function getUncommittedSet(dirPath, strict = false) {
-  const r = await runGit(dirPath, ["status", "--porcelain", "-z"]);
+  const r = await runGit(dirPath, ["status", "--porcelain", "-z", "--untracked-files=all", "--", "."]);
   const set = new Set();
   if (strict && r.code !== 0) throw new Error("git status failed: " + (r.stderr.trim() || "unknown error"));
   if (r.code !== 0 || !r.stdout) return set;
+  const prefixInfo = await runGit(dirPath, ["rev-parse", "--show-prefix"]);
+  if (prefixInfo.code !== 0) throw new Error("Cannot resolve the project prefix");
+  const prefix = prefixInfo.stdout.replace(/\r?\n$/, "");
   const entries = r.stdout.split("\0");
   for (let i = 0; i < entries.length; i++) {
     const entry = entries[i];
     if (!entry || entry.length < 4) continue;
     const status = entry.slice(0, 2);
     const filePath = toPosix(entry.slice(3));
-    if (filePath) set.add(filePath);
+    if (filePath && filePath.startsWith(prefix)) set.add(filePath.slice(prefix.length));
     if (status[0] === "R" || status[0] === "C") i++; // skip old path
   }
   return set;

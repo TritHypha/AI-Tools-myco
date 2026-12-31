@@ -1,5 +1,7 @@
 # Matched trials and evidence scope
 
+Use `summarizeStrata(record)` from [strata.mjs](strata.mjs) for a breakdown by family, clock and executable layout. It preserves the Lab verdict. Each input contributes one mean duration across both orders for each implementation and clock. Compare median paired throughput ratios against both originals, clone drift and nearest-rank p95 durations. A layout counts as a win when both median gains are positive. Never count clocks as extra cases.
+
 Existing two-way experiments still use the original schema. For a controlled comparison set `control` to true, supply a primary `clock` and include the executable layout in each planned case. The project adapter is responsible for verifying that the copy has identical code, was independently placed and ran on the same inputs. Lab checks the supplied observations. It does not infer execution or approve deployments.
 
 ```json
@@ -31,3 +33,7 @@ To inspect instrumentation use a planned trial with a `profile` such as `{"sourc
 * For path checks use Diagnostics with a planned workload, verifier and feature observations. Match the normal invocation and its receipt. A direct isolated probe cannot establish end-to-end path coverage. Keep all real evidence in the project.
 
 Run `npm run test:hub` from the repository root.
+
+Before measuring generated variants, [check for duplicate compiled files and unsafe reorderings](PREPARE.md). Keep identical controls in the measurement plan.
+
+When a result changes sign across environments, [measure two factors on matched inputs](FACTORIAL.md) to see which conditions reverse the ranking.

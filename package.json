@@ -6,6 +6,9 @@
   "type": "module",
   "license": "Apache-2.0",
   "bin": {
+    "myco-cache-fields": "myco-token-watcher/fields.mjs",
+    "myco-maths-watch": "myco-maths-watch/cli.mjs",
+    "myco-maths-domain-photonics": "myco-maths-domain-photonics/cli.mjs",
     "myco-maths-simulation": "myco-maths-simulation/cli.mjs",
     "myco-research-source-tracker": "myco-research/source-cli.mjs",
     "myco-cache-index": "myco-token-watcher/cache-index.mjs",
@@ -37,6 +40,8 @@
     "myco-math": "myco-math/cli.mjs"
   },
   "exports": {
+    "./maths-watch": "./myco-maths-watch/index.mjs",
+    "./maths-domain-photonics": "./myco-maths-domain-photonics/index.mjs",
     "./maths-simulation": "./myco-maths-simulation/index.mjs",
     "./token-watcher": "./myco-token-watcher/index.mjs",
     "./maths-theories": "./myco-maths-theories/index.mjs",
@@ -66,7 +71,8 @@
   },
   "scripts": {
     "test:simulation": "node --test myco-maths-simulation/model.test.mjs",
-    "test:token-watcher": "node --test myco-token-watcher/index.test.mjs",
+    "test:token-watcher": "node --test myco-token-watcher/index.test.mjs myco-token-watcher/fields.test.mjs",
+    "test:maths-watch": "node --test myco-maths-watch/index.test.mjs",
     "test:maths-theories": "node --test myco-maths-theories/index.test.mjs",
     "test:maths-quantum-correlations": "node --test myco-maths-quantum-correlations/index.test.mjs",
     "test:trace": "node --test myco-numerics/trace.test.mjs",

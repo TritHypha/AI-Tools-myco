@@ -6,6 +6,7 @@ Start with the [operating guide](AGENTS.md) and the active project's own instruc
 
 | Question | Where to start | Evidence to retain |
 |---|---|---|
+| Could the recording change the result? | [Equal-footing verification](EQUAL-FOOTING.md) | Raw samples, gain, clipping, precision, sign, matched conditions and ambiguous cases |
 | What changed since the last session? | [Inspect the project](MYCO-REVIEW-WORKFLOW.md#resume-a-project) | Baseline, changed inputs, unresolved decisions |
 | Does this source support the claim? | [Review evidence](MYCO-REVIEW-WORKFLOW.md#review-a-claim) | Exact edition, passage, reviewer and decision |
 | Do we need another maths or visibility tool? | [Check existing capabilities and readiness](MATHS-AND-TOOL-READINESS.md) | Revision, configuration, relevant invocation, positive and failure controls, limits |

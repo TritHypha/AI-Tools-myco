@@ -2,6 +2,8 @@
 
 Use this method when a plot apparently loses a point, two records seem identical, or a sequence seems to repeat. Keep the units, states, coordinate transformation, time and measurement precision with the result.
 
+The same mathematical system can appear dramatically different depending on how its measurements are amplified and recorded. Test the same trajectory in both directions. Compare signed readings with their squares and with the recorded values after gain, clipping and rounding. [Check equal footing and information loss](EQUAL-FOOTING.md).
+
 ## XYZ comparison
 
 For an orthographic projection $P$, two distinct positions $p$ and $q$ share a projected location when $P(p-q)=0$. We call this **projection degeneracy**. A fixed pixel radius can also hide a nonzero distance.

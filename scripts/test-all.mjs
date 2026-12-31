@@ -10,6 +10,7 @@ const suites = [
   ["myco-research", ".", ".test.mjs", []],
   ["myco-token-watcher", ".", ".test.mjs", []],
   ["myco-maths-theories", ".", ".test.mjs", []],
+  ["myco-maths-watch", ".", ".test.mjs", []],
   ["myco-maths-quantum-correlations", ".", ".test.mjs", []],
   ["myco-visual", ".", ".test.mjs", []],
   ["myco-diagnostics", "tests", ".test.mjs", []],

@@ -84,7 +84,7 @@ async function inspect(root, manifest, opts) {
     let changed = !prev || prev.status !== "ok" || prev.schemaVersion !== SCHEMA_VERSION ||
       prev.classificationRevision !== CLASSIFICATION_REVISION;
     if (p.kind === "branch") {
-      if (!changed && prev.commit !== p.commit) changed = true;
+      if (!changed && (prev.commit !== p.commit || (prev.projectPath || "") !== (p.projectPath || ""))) changed = true;
     } else {
       walk = await walkDiskPlane(p.worktree, { maxBytes, isGit: discovered.isGit, strict: true });
       if (walk.error) throw new Error(walk.error);
