@@ -1,5 +1,7 @@
 # Myco project support
 
+[Maths checks and recovery](MATHS-CHECKS-AND-RECOVERY.md) · [Verification prompt for another project](MATHS-VERIFICATION-PROMPT.md) · [Local monitor](../myco-monitor/README.md)
+
 [Writing standards and reference libraries](WRITING-AND-REFERENCE-LIBRARY.md) | Start with ISO 24495-3 for mixed-audience science explanations. Use ASD-STE100 as the procedural fallback.
 
 Start with the [operating guide](AGENTS.md) and the active project's own instructions. Use the [everyday checklist](EVERYDAY-BUILD-CHECKLIST.md) while working and the [master roadmap](MASTER-COMPETITION-BUILD-ROADMAP.md) for planning and release review.
