@@ -4,7 +4,7 @@
 
 ## A short route through the list for interactive comparisons
 
-Start by pinning the input, the independent expectation, the environment and the expected failure. The T numbers refer to the optional Myco master test list. Select the extra checks below according to the claim. Keep one failing example for each layer the decision needs.
+Start by pinning the input, the independent expectation, the environment and the expected failure. The T numbers refer to the [master test list](MASTER-TEST-LIST.md). Select the extra checks below according to the claim. Keep one failing example for each layer the decision needs.
 
 | What could give false confidence? | First extra checks | Smallest useful challenge |
 |---|---|---|
@@ -26,6 +26,12 @@ For a linear vertical axis of height `H` CSS pixels and data range `R`, a change
 5. **Verify the tool with a real input.** The same command names and package version can expose different options. Run a small plan through the installed copy, including an attribute read or other required feature. Pin every loaded dependency, including stylesheets in older directories. If the capture rejects an undeclared file, inspect the dependency and retain the initial diagnostic before adding it to the plan.
 
 Keep a local receipt with the planned keys, raw observations, independent formula, test settings, first disagreement, unresolved cases and altered controls. Share the method and synthetic example. Keep project paths, data and private receipts local.
+
+## When the pixel check itself fails
+
+* A thin line painted over a grid can contain no pixels of its exact source colour. Inspect a small strip across the expected location. If the series has a unique channel contrast, use that contrast and opacity to estimate its centre. Verify that other marks cannot enter the mask. Reject an empty or ambiguous mask. Try a deliberate shift larger than the tolerance.
+* Reversing two inputs can preserve a calculated value exactly while antialiasing changes a few edge pixels. Check the exact invariant first. Compare the position within the declared pixel tolerance separately. Preserve both observations if they conflict.
+* Determine whether the chart uses an absolute quantity and the text reports a ratio. Convert each from the same reference using its own denominator. Label rounded ticks and give the selected value at useful precision. When a nonzero gap is too small to resolve, explain that alongside the chart and offer an exact-zero control.
 
 ## Try the coverage check on a small fixture
 
