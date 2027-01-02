@@ -6,7 +6,7 @@ Can the same two unknowns explain every measurement? This offline tool tests a l
 
 The [example input](example.json) describes a sensor with a fixed bias and a constant rate. At times 1 and 2 its readings are −4 and −2. Allow the bias to lie between −10 and 10. Either sign of the rate fits each reading separately. Together they require rate 2 and bias −6. The result is `single` for the rising alternative.
 
-Use a project with a private `.myco-records/maths-compatibility.json` following the example. From this repository run the following commands.
+Save a private copy of the example as `maths-compatibility.json` inside the project's `.myco-records` folder. From this repository run the following commands.
 
 ~~~powershell
 node myco-maths-compatibility/cli.mjs PROJECT
@@ -14,7 +14,7 @@ node myco-maths-compatibility/cli.mjs PROJECT --json
 npm run test:compatibility
 ~~~
 
-Installed projects can use `myco-maths-compatibility PROJECT` or import `assess` from `myco/maths-compatibility` for one record. The CLI records input SHA-256 and saves the latest successful run under `.myco-hub/maths-compatibility/latest.json`. If a run fails, an older receipt can remain. Check exit status and input identity before relying on it. Exit 0 means the computation succeeded, including when no alternative fits. Invalid inputs return 2. Keep the inputs private and the report disposable.
+Installed projects can use `myco-maths-compatibility PROJECT` or import `assess` from `myco/maths-compatibility` for one record. The CLI records input SHA-256 and saves the latest successful run as `latest.json` in the `maths-compatibility` subfolder of the project's `.myco-hub` cache. If a run fails, an older receipt can remain. Check exit status and input identity before relying on it. Exit 0 means the computation succeeded, including when no alternative fits. Invalid inputs return 2. Keep the inputs private and the report disposable.
 
 ## Contract
 
