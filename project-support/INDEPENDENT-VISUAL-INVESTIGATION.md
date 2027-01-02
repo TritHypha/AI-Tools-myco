@@ -27,6 +27,25 @@ Freeze a baseline and test each planned change alone before combining changes. F
 
 Myco Patterns already compares these two flags on paired case rows. Give both flags the baseline result in the first snapshot, or use false for both when counting only new passes. In the second snapshot provide the union and combined outcome as separate Boolean flags. Keep the flag definitions and input pins in the project. For measured outcomes use a declared scale and a matched contrast, such as the existing [two-factor timing comparison](../myco-lab/FACTORIAL.md). A Boolean count and a runtime contrast answer different questions.
 
+## Follow one example through a change
+
+Use this exercise when a total stays the same but the user can change a selection. Pick a concrete example before switching. Keep that example fixed and vary one setting at a time. A viewer that silently chooses another passing example on each change can hide the effect. Record the example ID, active setting, remaining failures, highlighted item, announced status and overall total. Check both orders and the return to the first setting.
+
+When the view has a symmetric matrix, count unique pairs for the mathematical claim. Exercise the mirrored cells separately for the interface. A click in either half should recover the same unordered pair, while row-specific actions must still target the selected row. A diagonal may represent a repeated intervention rather than a second observation.
+
+For a bounded set of items with failed constraints, an independent cross-check is available. Suppose changing a constraint only removes it, and every distinct pair can be removed. Each item with exactly two original failures belongs to exactly one pair’s combined-only set. The sum of the combined-only counts over unordered pairs must equal the number of items with two failures. If the change also alters eligibility, inputs or later calculations, replay the new conditions directly before using that identity.
+
+## Check position as well as identity
+
+1. **Capture the selection.** A visible item's stable ID can be read with a [named attribute](../myco-visual-verify/CAPTURE.md). Verify it against the selected input and the accessible description. Use a fresh case for reload and a sequence of actions for stale state.
+2. **Measure the drawing.** Compare a line's endpoints with the centres of the independently identified marks. For SVG, project each endpoint through its own screen transform. A common translation of the entire diagram can preserve the relationship. Shifting one line alone should break it.
+3. **Inspect the paint.** Check a representative interior pixel or patch of the rendered mark. Convert CSS coordinates to screenshot pixels using the actual image and viewport dimensions. Avoid antialiased boundaries. Record the scale and colour tolerance. A correct element attribute can survive a displaced or hidden mark.
+4. **Test resolution.** Use one displacement above the predeclared limit and one below. Record the smaller case as unresolved at that resolution. Distinguish browser zoom, CSS zoom, device pixel ratio and resizing. An accessibility-tree inspection leaves actual speech and comprehension for separate review.
+
+Before comparing results, derive the expected case list independently of all captures. Remove one case from **every** viewport and require one missing-state diagnosis per viewport. Compare component values too. Opposite changes can preserve their sum. Keep the original fields, altered fields, and the check that detected each change.
+
+See the [master test list](MASTER-TEST-LIST.md) for T06, T09–T12 and T24–T28. Keep the exact data and screenshots in the active project.
+
 ## Challenge the checker as well as the result
 
 1. Capture the default through the normal interface. Exercise a change and a return to the default. Record which state, field and control actually ran.

@@ -6,6 +6,7 @@
   "type": "module",
   "license": "Apache-2.0",
   "bin": {
+    "myco-visual-capture": "myco-visual-verify/capture-cli.mjs",
     "myco-cache-fields": "myco-token-watcher/fields.mjs",
     "myco-maths-watch": "myco-maths-watch/cli.mjs",
     "myco-maths-domain-photonics": "myco-maths-domain-photonics/cli.mjs",

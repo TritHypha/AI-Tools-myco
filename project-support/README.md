@@ -13,6 +13,7 @@ Use the [master test list](MASTER-TEST-LIST.md) to select independent checks for
 | Question | Where to start | Evidence to retain |
 |---|---|---|
 | Could the recording change the result? | [Equal-footing verification](EQUAL-FOOTING.md) | Raw samples, gain, clipping, precision, sign, matched conditions and ambiguous cases |
+| Can an unchanged total conceal a different selection? | [Follow one example through a change](INDEPENDENT-VISUAL-INVESTIGATION.md#follow-one-example-through-a-change) | Fixed example ID, component values, selection, rendered position and a deliberate failure |
 | Can two measurements solve different parts of the same problem? | [Combine measurements](COMBINING-MEASUREMENTS.md) | Same IDs, joint and single outcomes, shared calibration, witness ranges and false unique answers |
 | Is the last remaining explanation valid? | [Check the last candidate](CHECK-THE-LAST-CANDIDATE.md) | One shared parameter range, a boundary control, the full label sets and cases rejected after extra checks |
 | What changed since the last session? | [Inspect the project](MYCO-REVIEW-WORKFLOW.md#resume-a-project) | Baseline, changed inputs, unresolved decisions |
