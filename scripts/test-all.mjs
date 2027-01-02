@@ -20,6 +20,7 @@ const suites = [
   ["myco-inverse", ".", ".test.mjs", []],
   ["myco-identifiability", ".", ".test.mjs", []],
   ["myco-maths-compatibility", ".", ".test.mjs", []],
+  ["myco-maths-bounds", ".", ".test.mjs", []],
   ["myco-mutation", ".", ".test.mjs", []],
   ["myco-language", ".", ".test.mjs", []],
   ["myco-reference", ".", ".test.mjs", []],

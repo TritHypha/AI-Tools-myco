@@ -3,11 +3,12 @@ import fs from 'node:fs';
 import {workspace,hash,digest,check} from '../myco-hub/core.mjs';
 import * as sim from '../myco-maths-simulation/index.mjs';
 import {assess} from '../myco-maths-compatibility/index.mjs';
+import {robustness,concentration,scaling} from '../myco-maths-bounds/index.mjs';
 import {evaluate} from '../myco-maths-theories/index.mjs';
 import {example,analyse} from '../myco-maths-quantum-correlations/index.mjs';
 import {observe} from '../myco-maths-domain-photonics/index.mjs';
 
-const defaultApi={assess,study:sim.study,integrate:sim.integrate,evaluate,analyse,example,observe};
+const defaultApi={robustness,concentration,scaling,assess,study:sim.study,integrate:sim.integrate,evaluate,analyse,example,observe};
 const close=(a,b,tol=1e-12)=>check(Number.isFinite(a)&&Math.abs(a-b)<=tol,'Reference mismatch');
 function rejects(fn){
   let threw=false;
@@ -18,6 +19,27 @@ const spring={id:'oscillator',position:[1],velocity:[0],method:'verlet',masses:[
   force:[0,-1],duration:1,steps:100,maxEnergyDrift:.00001,maxPositionDifference:.00001};
 
 const probes={
+  'robustness'(api){
+    const p={id:'budget',margin:'1',terms:[{id:'clock',gain:'3',radius:'1/3'}]};
+    check(api.robustness(p).state==='boundary','Strict threshold lost');
+    p.terms[0].radius='1/6';
+    const r=api.robustness(p);
+    check(r.state==='protected'&&r.remaining==='1/2'&&r.terms[0].limit==='1/3','Budget mismatch');
+    p.terms[0].radius='-1';
+    rejects(()=>api.robustness(p));
+  },
+  'concentration'(api){
+    const samples=[{id:'a',value:'-2',weight:'1'},{id:'b',value:'0',weight:'3'}];
+    const r=api.concentration({id:'weights',samples});
+    check(r.meanSquare==='1'&&r.peakRatio==='4'&&r.effectiveFraction==='1/4','Measure lost');
+    samples[0].value='0';
+    check(api.concentration({id:'empty',samples}).peakRatio===null,'Undefined ratio assigned');
+  },
+  'scaling'(api){
+    const rows=[{id:'a',factor:'2',range:['3','3']},{id:'b',factor:'3',range:['2','2']}];
+    check(api.scaling({id:'period',power:-1,rows}).common.join()==='6,6','Reciprocal scaling lost');
+    check(api.scaling({id:'period',power:1,rows}).state==='incompatible','Wrong power accepted');
+  },
   'compatibility'(api){
     const p={id:'meter',variables:['slope','bias'],alternatives:[
       {id:'down',box:[['-3','-1'],['-10','10']]},

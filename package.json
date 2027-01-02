@@ -33,6 +33,9 @@
     "myco-inverse": "myco-inverse/cli.mjs",
     "myco-identifiability": "myco-identifiability/cli.mjs",
     "myco-maths-compatibility": "myco-maths-compatibility/cli.mjs",
+    "myco-maths-robustness": "myco-maths-bounds/robustness.mjs",
+    "myco-maths-concentration": "myco-maths-bounds/concentration.mjs",
+    "myco-maths-scaling": "myco-maths-bounds/scaling.mjs",
     "myco-measurement-plan": "myco-identifiability/measurement-cli.mjs",
     "myco-mutation-stages": "myco-mutation/stages-cli.mjs",
     "myco-language": "myco-language/cli.mjs",
@@ -60,6 +63,7 @@
     "./inverse": "./myco-inverse/index.mjs",
     "./identifiability": "./myco-identifiability/index.mjs",
     "./maths-compatibility": "./myco-maths-compatibility/index.mjs",
+    "./maths-bounds": "./myco-maths-bounds/index.mjs",
     "./measurement-plan": "./myco-identifiability/measurement-plan.mjs",
     "./mutation-stages": "./myco-mutation/stages.mjs",
     "./language": "./myco-language/index.mjs",
@@ -77,6 +81,7 @@
     "node": ">=18"
   },
   "scripts": {
+    "test:bounds": "node --test myco-maths-bounds/bounds.test.mjs myco-maths-bounds/cli.test.mjs",
     "test:compatibility": "node --test myco-maths-compatibility/compatibility.test.mjs myco-maths-compatibility/cli.test.mjs",
     "test:pairing": "node --test myco-lab/pairing.test.mjs",
     "test:simulation": "node --test myco-maths-simulation/model.test.mjs",
