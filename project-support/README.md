@@ -8,9 +8,12 @@
 
 Start with the [operating guide](AGENTS.md) and the active project's own instructions. Use the [everyday checklist](EVERYDAY-BUILD-CHECKLIST.md) while working and the [master roadmap](MASTER-COMPETITION-BUILD-ROADMAP.md) for planning and release review.
 
+Use the [master test list](MASTER-TEST-LIST.md) to select independent checks for a new experiment or review.
+
 | Question | Where to start | Evidence to retain |
 |---|---|---|
 | Could the recording change the result? | [Equal-footing verification](EQUAL-FOOTING.md) | Raw samples, gain, clipping, precision, sign, matched conditions and ambiguous cases |
+| Can two measurements solve different parts of the same problem? | [Combine measurements](COMBINING-MEASUREMENTS.md) | Same IDs, joint and single outcomes, shared calibration, witness ranges and false unique answers |
 | Is the last remaining explanation valid? | [Check the last candidate](CHECK-THE-LAST-CANDIDATE.md) | One shared parameter range, a boundary control, the full label sets and cases rejected after extra checks |
 | What changed since the last session? | [Inspect the project](MYCO-REVIEW-WORKFLOW.md#resume-a-project) | Baseline, changed inputs, unresolved decisions |
 | Does this source support the claim? | [Review evidence](MYCO-REVIEW-WORKFLOW.md#review-a-claim) | Exact edition, passage, reviewer and decision |
