@@ -45,6 +45,15 @@ assert.equal(check(copy).unresolved,2)
 6. Test two different noise questions. How much error must we allow for a second explanation to fit **this record**? Could **some other record** fit both? For ideal readings 6 and 9, a saved 6 needs an allowance of 3 to admit 9. A possible shared reading of 7.5 needs only 1.5 on each side. This simple example assumes absolute error, identical units and independent inclusive bounds.
 7. Check the visible result against the raw bounds. Predict the screen pixel location before using the drawing code. Change only the marker position, then only its label. Retain an example below screen resolution. Show narrow ranges numerically even when a bar appears as a dot.
 
+## Let a reader start on any page
+
+Give the model name, measured variables, units and one limit of interpretation at the point of use. A colour or a shape can help someone find a curve after the technical name is visible. The same colour may mean a different quantity elsewhere. Say which quantity the plot emphasises here.
+
+- Read the plotted expression. If a vertical value has the form y = (v + ax)/b, its inverse is v = by − ax. Check a case with v = 0 and x nonzero. A label that suggests simple rescaling may give a wrong reconstruction even when every pixel is in place.
+- Name the independent variable of a derivative. A change per degree or per sample need not describe motion in time. Name the distribution behind a mean, spread or confidence band.
+- Open a deep link in an empty tab. Change to a different model, open the separate view, go back and reload. Check the plot, explanation, units and accessible name together. Distinguish a live reading view from a frozen historical file. Archive the old bytes when maintaining a source digest.
+- Test the first animation frame with a timestamp just before the requested start, exactly at the start and after it. Also test resume from a nonzero frame and the upper endpoint. Keep the physics clock separate from browser playback.
+
 ## Test the checker as well
 
 - Compare the same quantity at equivalent states. For a moving system, potential energy can increase while total energy falls. A release and a turn may both have zero speed. An arbitrary integration step generally does not. Check the velocity condition and the full energy at both endpoints.
