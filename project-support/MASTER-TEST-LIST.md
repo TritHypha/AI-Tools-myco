@@ -4,6 +4,8 @@ Use this list to turn a project claim into a reproducible test. It covers mathem
 
 [Independent visual investigation](INDEPENDENT-VISUAL-INVESTIGATION.md) · [Equal-footing verification](EQUAL-FOOTING.md) · [Evidence and handoff workflow](MYCO-REVIEW-WORKFLOW.md)
 
+[Wave, particle, entropy, and quantum foundations](WAVE-PARTICLE-AND-QUANTUM-FOUNDATIONS.md) provides domain-specific test checklists and runnable controls.
+
 ## Start with these checks
 
 | ID | Check | How to run it | What to retain |
