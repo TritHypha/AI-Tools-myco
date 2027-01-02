@@ -1,5 +1,7 @@
 # Myco project support
 
+[Testing interactive comparisons](TESTING-INTERACTIVE-COMPARISONS.md) · Check selection identity, missing cases and the sensitivity of a plotted mark.
+
 [Maths checks and recovery](MATHS-CHECKS-AND-RECOVERY.md) · [Verification prompt for another project](MATHS-VERIFICATION-PROMPT.md) · [Local monitor](../myco-monitor/README.md)
 
 [Writing standards and reference libraries](WRITING-AND-REFERENCE-LIBRARY.md) | Start with ISO 24495-3 for mixed-audience science explanations. Use ASD-STE100 as the procedural fallback.
