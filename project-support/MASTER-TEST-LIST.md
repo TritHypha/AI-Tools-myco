@@ -59,6 +59,8 @@ For a short route through the list, see [testing interactive comparisons](TESTIN
 
 [Worked check for T09, T12 and T13](COMBINING-MEASUREMENTS.md) · Separate two sensors, try a copied channel and compare an existing record with a possible shared record.
 
+[Sampling, rounding and live resizing](SAMPLING-AND-ROUNDING.md) · Test a difference that needs two changes to reveal it, then verify the selected item stays visible as the layout changes. Covers T12, T17, T18 and T24–T27.
+
 ## Candidate additions for shared tooling
 
 1. **Review plan and Markdown handoff in Myco Review.** Use a project-owned plan to link case IDs, questions, trusted runners, assumptions, controls and required evidence. Export a short brief with optional hidden answers. Test a missing case across all environments and a stale result after an input change.

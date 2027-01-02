@@ -1,5 +1,33 @@
 # Myco Identifiability
 
+## Finite alternatives with measurement ranges
+
+In the existing project records file, use the optional observations mode to compare named alternatives. The original product and ratio mode below remains available. A file can contain both kinds of record.
+
+~~~json
+{
+  "schema": 1,
+  "records": [{
+    "id": "direction", "mode": "observations", "channels": ["position m","speed with sign m/s"],
+    "hypotheses": [
+      {"id":"out","values":[["0.9","1.1"],"2"]},
+      {"id":"back","values":[["1.1","1.3"],"-2"]},
+      {"id":"stopped","values":[["1.2","1.3"],"0"]}
+    ]
+  }]
+}
+~~~
+
+Use the usual myco-identifiability PROJECT command or import compareObservations from observations.mjs. Give each alternative one reading per channel in order, in common units and with matching observation conditions. Use ordinary decimal strings with at most 192 characters or inclusive pairs of these strings. The comparison uses exact integer scaling. Touching ranges overlap. Label alternative rows with the same optional group to ignore differences within that group. Otherwise each ID defines a group. Supply 2–256 alternatives, at least two groups and 1–12 channels.
+
+The example separates all three pairs using the signed speed alone. Position leaves two pairs unresolved. The report gives the number distinguished by each channel and the number distinguished only by that channel. It counts coincident points separately from overlaps involving a nonzero width and includes up to eight possible common readings. The field minimumForSeparable counts the smallest channel subsets that preserve **every distinction possible with all supplied channels**. Up to eight such subsets are shown. Check unresolved even if the minimum size is zero. Results compare pairs, not connected clusters.
+
+Each row describes a box of allowed readings. The tool checks no units, probabilities, hidden correlations, measurements outside the declared ranges or omitted alternatives. With correlated measurements a shared point in the enclosing boxes might be impossible in the underlying model. The module ranks neither truth nor evidence. It counts finite distinctions for a stated design. When every reading agrees, test a changed direction, a different time or an independent calibration.
+
+Set `orderedChannels` to true when the channel list represents readings in a declared sequence. The optional `ordered` result reports `separatedHere`, `newlySeparated`, `gainedSeparation`, `lostSeparation`, `separatedSoFar` and `unresolvedSoFar` for each channel. Gains and losses compare consecutive supplied readings. A pair can lose its current separation while remaining separated by the accumulated readings. At the first channel, gains equal first separations. Unresolved pairs use the same closed-range rule as the ordinary report. Supply separate records for exact readings, rounded displays or uncertainty ranges. The result leaves times between supplied readings unassessed.
+
+## Positive products
+
 Use this module to ask which positive factors can be recovered uniquely from exact product or ratio observations. It works on a model's structure and does not need the numerical measurements.
 
 ## Example
