@@ -1,6 +1,6 @@
 # Mathematical checks and recovery
 
-[Reusable audit prompt](MATHS-VERIFICATION-PROMPT.md) · [Myco Monitor](../myco-monitor/README.md) · [Readiness](MATHS-AND-TOOL-READINESS.md) · [Equal footing](EQUAL-FOOTING.md)
+[Reusable audit prompt](MATHS-VERIFICATION-PROMPT.md) · [Myco Monitor](../myco-monitor/README.md) · [Readiness](MATHS-AND-TOOL-READINESS.md) · [Equal footing](EQUAL-FOOTING.md) · [Residuals and timing](INTERVAL-RESIDUAL-CHECKS.md)
 
 A result that changes in only one direction can come from the model, the calculation or the observation. Test each explanation separately. A result that later returns to tolerance may conceal an earlier failure. Keep the first fault and recovery.
 
