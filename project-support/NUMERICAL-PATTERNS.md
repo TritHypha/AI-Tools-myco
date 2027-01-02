@@ -12,6 +12,13 @@ Use this when a recorded calculation levels off, appears periodic, crosses a bou
 - Distinguish prime indices, prime coordinates and computations modulo a prime. For sample phases, coprimality can suffice. State why π belongs in the formula, check radians versus degrees and distinguish a full turn from a half turn. Avoid searching unrelated digits for coincidences. Check a matched comparison group if suggesting an effect.
 - Vary axes, aspect, angle, zoom and plotting resolution without changing the underlying data. A missing segment may be clipping, an invalid domain or a skipped root. Verify each side of a boundary analytically. Change two factors together to find compensating errors.
 
+## Test what an equal total represents
+
+- Carry stable case IDs and record the overlap, entries and exits. Two groups can keep the same totals after a change while both lose and gain cases. Use an input change that preserves the total while moving members, then check that the report detects it.
+- For a claimed symmetry, write down the transformation, the inverse and the part of the sample it preserves. Compare paired cases alongside the totals. A change of names can preserve the model, while reversing an index can change which observations receive an index label. Keep all explanations compatible with the observations until a separate check distinguishes them.
+- For a prime pattern, distinguish a factor, an index and the modulus of a recurrence. Compare nearby prime and composite cases with the same definition and units. When a modular step has period \(n/\gcd(n,s)\), prime \(n\) is sufficient for every nonzero step \(s\) to give a full cycle. A composite size with a coprime step is a positive control. A non-coprime step supplies a shorter-cycle control.
+- When an explanation assumes a single fault or a fixed population, test a plausible violation of that assumption. Report unique wrong answers separately from unresolved cases. An enforced classification can conceal an invalid model.
+
 ## Use the shared commands
 
 Run the configured Myco launchers from the project. On Windows use the .cmd shims if PowerShell blocks .ps1 files. A project-local installation may put these in work/myco-tools/node_modules/.bin. The examples print sample inputs for review. Never redirect an example over an existing plan.
@@ -32,6 +39,7 @@ Store the chosen JSON plans in .myco-records. Only run checks relevant to that p
 | stability.json | myco-stability . --strict | Checks exact decimal displays, flags returns and conflicts. Bounds are supplied by the project. |
 | visual.json | myco-visual . | Renders private, offline HTML at .myco-hub/visual/index.html. Stability reads the current trace input. Bars and trend accept independent series. |
 | primes.json | myco-primes . | Lists primes and classifies selected indices within a bounded inclusive range from 0 through 1,000,000. Zero and one are neither prime nor composite. |
+| evidence-patterns.json | myco-evidence . patterns | When the installed command offers this mode, compare membership, overlap and turnover for the same case IDs across two snapshots. |
 | pi.json | myco-pi . | Bounds positive rational multiples of π using Machin's formula. Tests the requested rounded display at 0–100 places. |
 
 ~~~json

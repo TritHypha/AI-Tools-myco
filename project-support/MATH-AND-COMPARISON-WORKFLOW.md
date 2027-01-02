@@ -32,6 +32,8 @@ Measured examples from a local rollout used `o200k_base` and count JSON payloads
 
 Every handoff should preserve units, the baseline and candidate, threshold or acceptance rule, denominator or expected cases, failed checks, missing observations, and a source revision or pinned local reference. Include the scope of any claimed gain. If the tokenizer is unavailable, record the output size in bytes as a proxy. Review any output before sharing it.
 
+Validate a compact count against the full input for the intended query. For example, check each confusion matrix and the population identity before reusing a smaller answer to a decision-count question. Keep the ordered input accessible for later questions about transitions, calibration or individual records. A count-preserving summary can lose that information.
+
 A useful shared feature would be an optional token budget that measures the eligible representations and chooses the smaller one. Evaluate eligibility first so the choice cannot hide a failed check, changed source, or unknown result. Keep the exact sources and the per-step or per-row view accessible. This is a proposed improvement. For now, compare the counts and choose the representation when preparing the handoff.
 
 ## Check whether caching pays
@@ -39,6 +41,8 @@ A useful shared feature would be an optional token budget that measures the elig
 Myco Math can reuse resolved determinants, powers and factorials within one invocation. In a synthetic test of 80 repeated 8×8 determinants, the median went from 11.77 ms without the cache to 8.24 ms with it. With 80 unique determinants, it went from 7.90 ms to 11.53 ms. These are in-process measurements. Treat startup, reads, validation and output costs as separate measurements when assessing end-to-end performance.
 
 Test repeated and unique inputs against exact output parity. Include a same-size input change to verify cache identity. If a project adds persistent reuse, bind it to the input bytes, relevant code, configuration and runtime. Re-evaluate expectations and measure timings afresh. Keep the raw observations alongside the final benefit claim.
+
+Measure setup, checks on prepared inputs and the combined workload separately when each influences the decision. Include an early-exit case and one that reaches the final step. A sum of separate medians is an estimate of a combined run. Alternate provider order, retain the groups and repeat the run before attributing a change to one factor. Check printed values against the saved precision and round directly to the display precision.
 
 ## Keep the result visible and traceable
 
