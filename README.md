@@ -1,5 +1,7 @@
 # myco
 
+[Myco Maths Compatibility](myco-maths-compatibility/README.md) checks which alternatives can explain all readings with the same two parameters. It returns exact ranges, example solutions and conflicting constraints.
+
 Local tools for discovery, documentation, diagnostics and experiments.
 
 [Measurement planning](myco-identifiability/MEASUREMENT-PLAN.md) finds the lowest-cost measurements that retain available distinctions, accounting for missing readings and failures shared by several measurements.

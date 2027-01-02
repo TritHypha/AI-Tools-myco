@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "records": [{
+    "id": "instrument",
+    "variables": ["rate", "bias"],
+    "alternatives": [
+      {"id":"falling", "box":[["-3","-1"],["-10","10"]]},
+      {"id":"rising", "box":[["1","3"],["-10","10"]]}
+    ],
+    "readings": [
+      {"id":"early", "weights":["1","1"], "range":["-4","-4"]},
+      {"id":"late", "weights":["2","1"], "range":["-2","-2"]}
+    ]
+  }]
+}

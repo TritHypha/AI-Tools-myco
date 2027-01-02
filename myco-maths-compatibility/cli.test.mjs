@@ -1,0 +1,34 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+
+test('project CLI binds inputs and preserves the previous receipt on invalid data',t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'shared-parameters-'));
+  t.after(()=>fs.rmSync(root,{force:true,recursive:true}));
+  const dir=path.join(root,'.myco-records');
+  fs.mkdirSync(dir);
+  const file=path.join(dir,'maths-compatibility.json');
+  const cache=path.join(root,'.myco-hub','maths-compatibility','latest.json');
+  const invoke=()=>spawnSync(process.execPath,[fileURLToPath(new URL('./cli.mjs',import.meta.url)),root,'--json'],{encoding:'utf8'});
+  const input=fs.readFileSync(new URL('./example.json',import.meta.url),'utf8');
+  fs.writeFileSync(file,input);
+  const run=invoke();
+  assert.equal(run.status,0,run.stderr);
+  const receipt=fs.readFileSync(cache,'utf8');
+  const result=JSON.parse(run.stdout);
+  assert.deepEqual(JSON.parse(receipt),result);
+  assert.equal(result.inputs[0].sha256,createHash('sha256').update(input).digest('hex'));
+  assert.equal(result.results[0].state,'single');
+  assert.equal(result.results[0].compatible[0],'rising');
+  const changed=input.replace('"schema"', '"schema":1,"schema"');
+  fs.writeFileSync(file,changed);
+  const invalid=invoke();
+  assert.equal(invalid.status,2);
+  assert.match(invalid.stderr,/Duplicate JSON keys/);
+  assert.equal(fs.readFileSync(cache,'utf8'),receipt);
+});
