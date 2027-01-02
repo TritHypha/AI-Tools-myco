@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {workspace,hash} from '../../myco-hub/core.mjs';
+import {toolRecords} from '../src/tool-records.mjs';
+
+test('diagnostics distinguishes plan, source and oversize without exposing source content',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'myco-tool-view-'));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const w=workspace(dir),kind='evidence-fields',loc='.myco-hub/'+kind;
+  const cfg='.myco-records/'+kind+'.json';
+  w.local('.myco-records',true);
+  const content='test source content',plan='{"schema":1}';
+  const data={schema:1,kind:'fields',state:'checked',generated:new Date().toISOString(),
+    inputs:[{file:cfg,sha256:hash(plan)},{file:'value',sha256:hash(content)}]};
+  const put=(f,b)=>writeFileSync(w.local(f),b);
+  const state=()=>toolRecords(dir)[0].state;
+  assert.deepEqual(toolRecords(dir),[]);
+  w.save(loc,'latest.json',data);
+  assert.equal(state(),'plan changed');
+  put(cfg,plan);
+  assert.equal(state(),'input changed');
+  put('value',content);
+  assert.equal(state(),'checked');
+  assert.ok(!JSON.stringify(toolRecords(dir)).includes(content));
+  put('value',content+'!');
+  assert.equal(state(),'input changed');
+  put('value',Buffer.alloc(1024*1024+1));
+  assert.equal(state(),'inputs unchecked');
+  put(cfg,plan+' ');
+  assert.equal(state(),'plan changed');
+  put(cfg,plan);
+  w.save(loc,'latest.json',{...data,inputs:[...data.inputs,data.inputs[0]]});
+  assert.equal(state(),'unavailable');
+  w.save(loc,'latest.json',{...data,inputs:[data.inputs[0],{file:'../a',sha256:hash('x')}]});
+  assert.equal(state(),'unavailable');
+  put(loc+'/latest.json','not JSON');
+  assert.equal(state(),'unavailable');
+  put(loc+'/latest.json',Buffer.alloc(256*1024+1));
+  assert.equal(state(),'large record');
+});

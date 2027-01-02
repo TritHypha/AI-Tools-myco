@@ -1,4 +1,5 @@
 import {check,hash,label,list} from '../myco-hub/core.mjs';
+export {pairing} from './pairing.mjs';
 export const title='File and table comparison';
 export function analyze(r,{read}){
   if(r.table!==undefined)return compareTable(r.table,read).summary;

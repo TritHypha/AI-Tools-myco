@@ -1,5 +1,7 @@
 # Compare files and measurements
 
+[Check output pairings](PAIRING.md) when a correct histogram could hide assignments to the wrong inputs.
+
 Use this module to answer a specific comparison question without sending a whole source file to a reviewer. Existing Hub records with `left` and `right` still compare byte hashes and sets of trimmed nonempty UTF-8 lines. Order and multiplicity affect the hashes only.
 
 ## Compare a table

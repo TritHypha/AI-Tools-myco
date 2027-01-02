@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {load,records} from "../../myco-hub/hub.mjs";
 import {workspace} from "../../myco-hub/core.mjs";
+import {toolRecords} from "./tool-records.mjs";
 const memo=new Map();
 export function catalog(store){
   const all=history(store,512);
@@ -26,7 +27,8 @@ export function catalog(store){
     memo.clear();
     memo.set(key,rows);
   }
-  return {key:sha(key+JSON.stringify(project)),project,name:path.basename(store.root),
+  const tools=toolRecords(store.root);
+  return {key:sha(key+JSON.stringify(project)+JSON.stringify(tools)),tools,project,name:path.basename(store.root),
     identity:{project:sha(store.root),cache:sha(store.base)},runs:memo.get(key)};
 }
 export function claimEvidence(root){

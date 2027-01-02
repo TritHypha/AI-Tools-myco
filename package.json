@@ -29,6 +29,7 @@
     "myco": "dist/cli.js",
     "myco-hub": "myco-hub/cli.mjs",
     "myco-table": "myco-compare/table.mjs",
+    "myco-pairing": "myco-compare/pairing-cli.mjs",
     "myco-inverse": "myco-inverse/cli.mjs",
     "myco-identifiability": "myco-identifiability/cli.mjs",
     "myco-maths-compatibility": "myco-maths-compatibility/cli.mjs",
@@ -55,6 +56,7 @@
     "./numerics/stability": "./myco-numerics/stability.mjs",
     "./visual": "./myco-visual/index.mjs",
     "./compare": "./myco-compare/index.mjs",
+    "./pairing": "./myco-compare/pairing.mjs",
     "./inverse": "./myco-inverse/index.mjs",
     "./identifiability": "./myco-identifiability/index.mjs",
     "./maths-compatibility": "./myco-maths-compatibility/index.mjs",
@@ -76,6 +78,7 @@
   },
   "scripts": {
     "test:compatibility": "node --test myco-maths-compatibility/compatibility.test.mjs myco-maths-compatibility/cli.test.mjs",
+    "test:pairing": "node --test myco-lab/pairing.test.mjs",
     "test:simulation": "node --test myco-maths-simulation/model.test.mjs",
     "test:token-watcher": "node --test myco-token-watcher/index.test.mjs myco-token-watcher/fields.test.mjs",
     "test:maths-watch": "node --test myco-maths-watch/index.test.mjs",

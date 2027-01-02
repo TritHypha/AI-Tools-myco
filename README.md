@@ -1,5 +1,7 @@
 # myco
 
+[Myco Pairing](myco-compare/PAIRING.md) checks whether the right outputs went to the right inputs, even when output frequencies match.
+
 [Myco Maths Compatibility](myco-maths-compatibility/README.md) checks which alternatives can explain all readings with the same two parameters. It returns exact ranges, example solutions and conflicting constraints.
 
 Local tools for discovery, documentation, diagnostics and experiments.

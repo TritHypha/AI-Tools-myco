@@ -327,6 +327,13 @@ function openReviewPrompt() {
   setTimeout(()=>URL.revokeObjectURL(url),5000);
  };
 }
+function toolPanel(){
+ const rows=index?.tools||[];
+ if(!rows.length)return '';
+ return panel(title('Project tool records','Saved results include checks for changes to listed project files within the scan limits. Rerun the tool to verify large inputs and the runtime.')+
+   table(['Tool','Last result','UTC','Inputs','Local report'],rows.map(r=>[
+    esc(r.kind),esc(r.state),esc(r.generated?.slice(0,19).replace('T',' ')||'—'),esc(String(r.inputs??'—')),esc(r.file)])));
+}
 function overview(){
  const b=project?.builds||[],last=b.at(-1),done=b.filter(r=>r.passed),latest=done.at(-1),r=runs().find(x=>x.mode==='import')||runs()[0];
  const cmp=Object.values(project?.comparison||{}),total=cmp.filter(x=>x.matched).reduce((s,x)=>s+x.changes,0);
@@ -335,7 +342,7 @@ function overview(){
  const status=last?(last.failedChecks?tag(last.failedChecks+' failed check','warn'):last.verified?tag('Checks passed'):last.passed?tag('Review','warn'):tag('Running','grey')):'';
  const data=latest?stat('Audited estimate',num(latest.score,7),'Build '+latest.build+' · '+latest.fresh+' fresh of 40')+stat('Audited series',last.build,last.failedChecks?'Regression detected':last.verified?'Recorded checks passed':last.passed?'Review findings':'Verification in progress')+stat('Normal checks',(last.normal??'—')+' / 15','Build '+last.build)+stat('Forced stops',(last.fault??'—')+' / 15','Recovery and cleanup'):stat('Local runs',index.runs.length,'Recent history')+stat('Measured',r?.measured??'—','Latest profile')+stat('Peak memory',num(r?.peak,1),'MiB, sampled')+stat('Exceptions',r?.events??'—','Reported events');
  const history=runs().slice(0,12).map(q=>[btn(q.label,'data-run="'+q.id+'"'),esc(fmtDate(q.time)),num(q.elapsed,2),q.measured+' / '+q.functions,tag(q.events,q.events?'warn':'grey'),q.regressions||'—']);
- return body+evolution()+latestProfiles()+'<div class="stats">'+data+'</div>'+reviewPanel()+'<div class="cols">'+panel(latest?title('Time saved by build','Paired operations with matching outputs. Positive is faster.','<div class="legend"><i style="background:#148673"></i>Faster<i style="background:#c27a44"></i>Slower</div>')+chart(b):title('Recent profiles')+table(['Run','Time','Seconds','Measured','Events','Changes'],history.slice(0,6)))+
+ return body+evolution()+latestProfiles()+'<div class="stats">'+data+'</div>'+reviewPanel()+toolPanel()+'<div class="cols">'+panel(latest?title('Time saved by build','Paired operations with matching outputs. Positive is faster.','<div class="legend"><i style="background:#148673"></i>Faster<i style="background:#c27a44"></i>Slower</div>')+chart(b):title('Recent profiles')+table(['Run','Time','Seconds','Measured','Events','Changes'],history.slice(0,6)))+
  panel(title('Review queue',cmp.length?total+' changes · '+cmp.filter(c=>c.matched).length+' matched tasks vs Build '+project.reference:'Warnings require classification',btn('Inspect',reviews[0]?'data-issue="'+reviews[0].id+'"':'data-tab="1"'))+(last?'<div class="line">'+status+' &nbsp; '+btn('Build '+last.build,'data-build="'+last.build+'"')+'<p>'+esc(project?.guards?.find(x=>x.passed===false)?.detail?project.guards.find(x=>x.passed===false).name+' · '+project.guards.find(x=>x.passed===false).detail:last.issue)+'</p></div>':'')+(reviews.map(q=>'<div class="line row spread">'+btn(q.label,'data-issue="'+q.id+'"')+tag(q.events+' events · '+q.regressions+' changes','warn')+'</div>').join('')||'<div class="line">No recent event records</div>'))+'</div>'+workerPanel()+reachability()+integrity()+coverage()+verification()+experiments()+(latest?panel(title('Run history','Open a receipt to review its functions')+table(['Profile','Recorded','Seconds','Measured','Events','Changes'],history)):'')
 }
 function builds(){
