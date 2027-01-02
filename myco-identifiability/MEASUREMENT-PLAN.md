@@ -4,7 +4,7 @@ Use `myco-measurement-plan` to decide which readings can distinguish named alter
 
 ## Example
 
-Put this in `PROJECT/.myco-records/measurement-plan.json`. The signed display and the absolute display both depend on the same encoder.
+Create `measurement-plan.json` inside the project's `.myco-records` folder. The signed display and the absolute display both depend on the same encoder.
 
 ~~~json
 {
@@ -27,7 +27,7 @@ Put this in `PROJECT/.myco-records/measurement-plan.json`. The signed display an
 }
 ~~~
 
-From the Myco directory run `node myco-identifiability/measurement-cli.mjs PROJECT --json`. The installed command is `myco-measurement-plan PROJECT`. A successful run writes `PROJECT/.myco-hub/measurement-plan/latest.json` including the input digest. The library export `planMeasurements` from `myco/measurement-plan` returns one result without file access. The planner does not run measurements.
+From the Myco directory run `node myco-identifiability/measurement-cli.mjs PROJECT --json`. The installed command is `myco-measurement-plan PROJECT`. Replace PROJECT with the project directory. A successful run saves `latest.json` with the input digest in the `measurement-plan` subfolder of that project's `.myco-hub` cache. Myco Hub shows a summary and flags changes to the input file. The library export `planMeasurements` from `myco/measurement-plan` returns one result without file access. The planner does not run measurements.
 
 The cheapest design guaranteed to separate this pair with one arbitrary source fault is velocity, camera and gate at total cost 9. The supplied report lacks the gate reading. It leaves both alternatives possible, because each conflicts with only one source. Rerun with a gate reading of −2 to resolve this report as left under the declared fault model.
 
