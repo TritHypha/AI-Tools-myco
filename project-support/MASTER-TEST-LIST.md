@@ -10,6 +10,12 @@ Use this list to turn a project claim into a reproducible test. It covers mathem
 
 [Distribution fundamentals in physics](PHYSICS-DISTRIBUTIONS-FUNDAMENTALS-AND-TESTS.md) covers spatial densities, statistical ensembles, detection counts and model controls.
 
+[Universal equations in physics](UNIVERSAL-EQUATION-RD.md) turns a broad equation claim into a testable goal.
+
+[Reproduction and independent checking](REPRODUCTION-AND-INDEPENDENT-CHECKING.md) covers Workbench settings, checker controls and replay evidence.
+
+[Reverse engineering and mutation testing](REVERSE-ENGINEERING-AND-MUTATION-TESTING.md) covers controlled probes and repeatable negative tests.
+
 ## Start with these checks
 
 | ID | Check | How to run it | What to retain |
