@@ -23,6 +23,14 @@ A result that changes in only one direction can come from the model, the calcula
 | Is a discrepancy numerically important? | With preselected tolerances accept abs(x − y) ≤ a + b abs(y). For certified enclosure [l,h] require both ends to support the decision, including ties. For a tail with first bound B and ratio at most q < 1 use B/(1 − q). | Rounded matches can come and go. A displayed match alone does not bound an unseen tail. Near zero choose a meaningful absolute tolerance. |
 | Did the checker miss an intermediate fault? | Flag the first and last failing rows and each pass → fail → pass sequence. Check each local identity as well as the final sum. A signed total can be restored by a second bug. | A sample count measures observations. It does not count distinct variables or establish continuous coverage. |
 | Does the rule predict a new case? | Compare exact hits, mean absolute error Σ abs(d)/n, target recall TP/(TP+FN), and precision TP/(TP+FP). Report undefined ratios explicitly. Use a frozen baseline and unseen groups. | A frequent class can dominate accuracy. A rule fixing parity leaves alternatives differing by two. Repeated samples of one object do not create independent observations. |
+| Do two curves really meet? | Record the coordinates actually compared. When plotting the real part of a complex value, also check the imaginary difference and the complex norm. Bracket the crossing and use a separate residual scale. | A zero on the real-part graph can occur with a nonzero imaginary difference. A display tolerance measures the displayed channel. |
+| Did a case move, or did only its place in the calculation change? | Compare by stable identity. First reorder complete records, then exchange only the payload of two records and repeat the check. Use a separate positive control for a known change of domain or regime. | Exchanging two payloads can preserve a count, a determinant or a list of values. Reordering correctly labelled records can change roundoff and intermediate counts. |
+
+## Preserve alternative explanations
+
+Keep complete case identities while applying constraints from several observations. Compute the intersection of the compatible sets and report the size of each set and of their intersection. A unique match under two channels still depends on their assumptions. Check additional channels or held-out cases on that same candidate before interpreting it. Changing the selected candidate between observations can create a sequence of apparent matches.
+
+When a theorem or algorithm uses different rules in different regimes, include the regime selector and its evidence in the trace. An expected change in output shape at a boundary belongs in a positive control. Deliberately apply the neighbouring rule to confirm that the checker rejects it. Keep the project-specific data and proof obligations with the experiment.
 
 ## Use Myco within its limits
 
