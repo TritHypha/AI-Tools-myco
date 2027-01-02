@@ -9,6 +9,7 @@ Start with the [operating guide](AGENTS.md) and the active project's own instruc
 | Question | Where to start | Evidence to retain |
 |---|---|---|
 | Could the recording change the result? | [Equal-footing verification](EQUAL-FOOTING.md) | Raw samples, gain, clipping, precision, sign, matched conditions and ambiguous cases |
+| Is the last remaining explanation valid? | [Check the last candidate](CHECK-THE-LAST-CANDIDATE.md) | One shared parameter range, a boundary control, the full label sets and cases rejected after extra checks |
 | What changed since the last session? | [Inspect the project](MYCO-REVIEW-WORKFLOW.md#resume-a-project) | Baseline, changed inputs, unresolved decisions |
 | Does this source support the claim? | [Review evidence](MYCO-REVIEW-WORKFLOW.md#review-a-claim) | Exact edition, passage, reviewer and decision |
 | Do we need another maths or visibility tool? | [Check existing capabilities and readiness](MATHS-AND-TOOL-READINESS.md) | Revision, configuration, relevant invocation, positive and failure controls, limits |
