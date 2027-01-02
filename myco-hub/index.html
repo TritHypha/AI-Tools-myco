@@ -149,7 +149,7 @@ $('#audit').onclick=async()=>{
 };
 async function equationChecks(){
  const box=$('#equationBody');
- const titles={'math-drift':'Worksheet changes',inverse:'Inverse calculations',identifiability:'Identifiability','mutation-stages':'Stage mutations'};
+ const titles={'math-drift':'Worksheet changes',inverse:'Inverse calculations',identifiability:'Identifiability','mutation-stages':'Stage mutations','measurement-plan':'Measurement plans'};
  const pending={missing:'No saved run.',unavailable:'Report or inputs unavailable.',outdated:'Inputs changed. Previous results are out of date.'};
  try{
   const response=await fetch('/equations');

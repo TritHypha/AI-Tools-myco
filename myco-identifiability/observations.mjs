@@ -22,6 +22,8 @@ function range(x){
   check(low<=high,'Reversed interval');
   return {low,high,lower:endpoints[0]};
 }
+// Shared exact closed-interval semantics for prospective and observed designs.
+export {range as readingRange, fields as observationFields, valid as validObservationLabel};
 function describe(mask,names){
   return names.filter((_,i)=>mask&(1<<i));
 }

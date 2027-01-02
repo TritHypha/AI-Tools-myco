@@ -6,7 +6,7 @@ const safe = message => String(message).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,'
 // Entrypoints supply the operation. Records are data and cannot select a file,
 // module, command, output directory or function to execute.
 export function equationCLI(kind, calculate, describe) {
-  check(['inverse','identifiability','mutation-stages'].includes(kind),'Unknown equation operation');
+  check(['inverse','identifiability','measurement-plan','mutation-stages'].includes(kind),'Unknown equation operation');
   const args=process.argv.slice(2);
   const [folder,format]=args;
   if(args.length===1 && folder==='--help'){

@@ -1,5 +1,7 @@
 # Myco Identifiability
 
+For a costed design with missing observations or faults shared by multiple channels, use [Myco Measurement Plan](MEASUREMENT-PLAN.md). Both tools compare closed decimal intervals exactly.
+
 ## Finite alternatives with measurement ranges
 
 In the existing project records file, use the optional observations mode to compare named alternatives. The original product and ratio mode below remains available. A file can contain both kinds of record.

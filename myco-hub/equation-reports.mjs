@@ -23,6 +23,13 @@ function summary(kind,r){
   }
   const rows=r.results;
   check(r.kind===kind&&Array.isArray(rows)&&rows.length,'Invalid report');
+  if(kind==='measurement-plan'){
+    const unresolved=total(rows,x=>x.unresolved);
+    const conflicts=rows.filter(x=>x.observation?.state==='inconsistent').length;
+    const pending=rows.filter(x=>['ambiguous','unmeasured'].includes(x.observation?.state)).length;
+    return {state:unresolved||conflicts||pending?'review':'complete',
+      text:rows.length+' plans · '+unresolved+' unresolved pairs · '+pending+' ambiguous or missing reports · '+conflicts+' inconsistent reports'};
+  }
   if(kind==='inverse'){
     const exact=rows.filter(x=>x.exact!==null).length;
     return {state:'complete',text:'Solutions: '+rows.length+' · Exact rational: '+exact+' · With bounds: '+(rows.length-exact)};
@@ -39,7 +46,12 @@ function summary(kind,r){
 // Serve a bounded summary only. Discard previous numbers if any input changed.
 export function equations(folder){
   const w=workspace(folder);
-  return kinds.map(kind=>{
+  const active=[...kinds];
+  try{
+    if(fs.existsSync(w.local('.myco-records/measurement-plan.json'))||
+        fs.existsSync(w.local('.myco-hub/measurement-plan/latest.json')))active.push('measurement-plan');
+  }catch{active.push('measurement-plan');}
+  return active.map(kind=>{
     try{
       const file='.myco-hub/'+kind+'/latest.json';
       if(!fs.existsSync(w.local(file)))return {kind,state:'missing'};
