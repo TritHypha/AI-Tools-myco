@@ -14,6 +14,8 @@
 
 ## Compare on matched intervals
 
+For a plotted result, [test the same chart at several scales](TESTING-CHARTS-AT-DIFFERENT-SCALES.md). Compare event identities and the painted positions against the source intervals. Check the phase of a regular sampling clock separately from its rate. A change in the number of visible peaks can come from overlapping pixels, a clipped axis or a different set of sampled times.
+
 [Check the last candidate](CHECK-THE-LAST-CANDIDATE.md) even if an early test leaves only one. The worked example shows how two readings can each fit a calibration range while requiring incompatible values.
 
 Use fixed physical or logical windows when refining a step size. Change time resolution, spatial support, input precision and output rounding separately. If the apparent dip vanishes, record which change affected it. When the experiment allows an uncertain clock or a faulty channel, retain every compatible explanation until an independent observation or common-parameter constraint supports elimination. Include a second-fault control whenever uniqueness depends on a one-fault assumption.
@@ -22,6 +24,6 @@ For a polynomial reconstruction, provide continuous coverage. For example, each 
 
 ## Keep the relevant evidence small
 
-Use Myco's trace and stability tools for ordered comparisons, exact field retrieval for the stored values, and the project's own reference for the equation-level check. Return the time window, first mismatch, bound, verdict and source digest. Keep the original observations for any question that needs ordering, calibration or another grouping. Reproduce a compact view from the pinned source and cross-check it through an independent route before using it as evidence.
+Use Myco's trace and stability tools for ordered comparisons, exact field retrieval for stored values, and the project's own reference for the equation-level check. When an exact difference polynomial is available, [Myco Stability's crossing check](../myco-numerics/POLYNOMIAL-CROSSINGS.md) counts and isolates roots between samples. Return the time window, first mismatch, bound, verdict and source digest. Keep the original observations for any question that needs ordering, calibration or another grouping. Reproduce a compact view from the pinned source and cross-check it through an independent route before using it as evidence.
 
 For a Git handoff, check the saved artefact digests in a fresh checkout. Line-ending conversions can change a byte-pinned document or caption. Preserve exact bytes where the evidence requires them, and keep rebuildable caches out of version control.

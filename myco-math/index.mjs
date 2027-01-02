@@ -26,6 +26,8 @@ const sub=([a,b],[c,d])=>rational(a*d-b*c,b*d);
 const mul=([a,b],[c,d])=>rational(a*c,b*d);
 const div=([a,b],[c,d])=>rational(a*d,b*c);
 
+export const rationalArithmetic=Object.freeze({gcd,rational,parse,format,add,sub,mul,div});
+
 function determinant(rows){
   const n=rows.length;
   let det=rational(1n);
