@@ -1,0 +1,14 @@
+{
+  "name": "myco-observations",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./index.mjs",
+  "bin": {
+    "myco-observation-map": "map.mjs",
+    "myco-observation-drift": "drift.mjs"
+  },
+  "scripts": {
+    "test": "node --test index.test.mjs"
+  }
+}
