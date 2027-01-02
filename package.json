@@ -40,6 +40,8 @@
     "myco-maths-concentration": "myco-maths-bounds/concentration.mjs",
     "myco-maths-scaling": "myco-maths-bounds/scaling.mjs",
     "myco-measurement-plan": "myco-identifiability/measurement-cli.mjs",
+    "myco-equivalence": "myco-equivalence/equivalence-cli.mjs",
+    "myco-preimage": "myco-equivalence/preimage-cli.mjs",
     "myco-mutation-stages": "myco-mutation/stages-cli.mjs",
     "myco-language": "myco-language/cli.mjs",
     "myco-reference": "myco-reference/cli.mjs",
@@ -69,6 +71,7 @@
     "./maths-compatibility": "./myco-maths-compatibility/index.mjs",
     "./maths-bounds": "./myco-maths-bounds/index.mjs",
     "./measurement-plan": "./myco-identifiability/measurement-plan.mjs",
+    "./equivalence": "./myco-equivalence/index.mjs",
     "./mutation-stages": "./myco-mutation/stages.mjs",
     "./language": "./myco-language/index.mjs",
     "./reference": "./myco-reference/index.mjs",
@@ -85,6 +88,7 @@
     "node": ">=18"
   },
   "scripts": {
+    "test:equivalence": "node --test myco-equivalence/index.test.mjs",
     "test:bounds": "node --test myco-maths-bounds/bounds.test.mjs myco-maths-bounds/cli.test.mjs",
     "test:compatibility": "node --test myco-maths-compatibility/compatibility.test.mjs myco-maths-compatibility/cli.test.mjs",
     "test:pairing": "node --test myco-lab/pairing.test.mjs",
