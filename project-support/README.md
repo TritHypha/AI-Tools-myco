@@ -15,6 +15,7 @@ Start with the [operating guide](AGENTS.md) and the active project's own instruc
 | Did the workload actually use the change? | [Path coverage](PATH-COVERAGE-CHECK.md) | Eligibility, execution and contribution to the saved result |
 | Can I rule out a change before another long run? | [Replay saved observations](SAVED-TRACE-REVIEW.md) | Matched inputs, reproduced outputs, comparison with the incumbent and a separate check |
 | Is the performance change repeatable? | [Check a comparison](MYCO-REVIEW-WORKFLOW.md#check-a-comparison) | Planned cases, both orders, verified outputs and matched receipts |
+| Can the full workflow recover a known result on another specimen? | [Transfer a staged workflow](BENCHMARK-TRANSFER.md#transfer-a-staged-workflow-to-a-different-specimen) | Task and data identities, reserved input, stage results, alternatives and exposures |
 | Why did the winner change on another machine? | [Investigate a ranking reversal](BENCHMARK-TRANSFER.md) | Raw rates, denominators, matched builds and an independent host check |
 | Why did a valid entry earn no points? | [Check the last scoring place](RELEASE-AND-SCORING.md#work-backwards-from-the-last-scoring-place) | Timestamped cutoffs, own baseline, official result and attainable points in the remaining time |
 | Will the file fit and can we retry? | [Check the exact payload](RELEASE-AND-SCORING.md#check-the-exact-payload) | Exported bytes, digest, release scope, attempt history and platform confirmation |
