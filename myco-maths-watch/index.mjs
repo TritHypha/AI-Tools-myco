@@ -2,11 +2,12 @@ import os from 'node:os';
 import fs from 'node:fs';
 import {workspace,hash,digest,check} from '../myco-hub/core.mjs';
 import * as sim from '../myco-maths-simulation/index.mjs';
+import {assess} from '../myco-maths-compatibility/index.mjs';
 import {evaluate} from '../myco-maths-theories/index.mjs';
 import {example,analyse} from '../myco-maths-quantum-correlations/index.mjs';
 import {observe} from '../myco-maths-domain-photonics/index.mjs';
 
-const defaultApi={study:sim.study,integrate:sim.integrate,evaluate,analyse,example,observe};
+const defaultApi={assess,study:sim.study,integrate:sim.integrate,evaluate,analyse,example,observe};
 const close=(a,b,tol=1e-12)=>check(Number.isFinite(a)&&Math.abs(a-b)<=tol,'Reference mismatch');
 function rejects(fn){
   let threw=false;
@@ -17,6 +18,22 @@ const spring={id:'oscillator',position:[1],velocity:[0],method:'verlet',masses:[
   force:[0,-1],duration:1,steps:100,maxEnergyDrift:.00001,maxPositionDifference:.00001};
 
 const probes={
+  'compatibility'(api){
+    const p={id:'meter',variables:['slope','bias'],alternatives:[
+      {id:'down',box:[['-3','-1'],['-10','10']]},
+      {id:'up',box:[['1','3'],['-10','10']]}
+    ],readings:[
+      {id:'one',weights:['1','1'],range:['-4','-4']},
+      {id:'two',weights:['2','1'],range:['-2','-2']}
+    ]};
+    for(const r of p.readings)check(api.assess({...p,readings:[r]}).state==='ambiguous','Premature decision');
+    const joint=api.assess(p);
+    check(joint.state==='single'&&joint.compatible.join()==='up'&&
+      joint.cases[1].witness.join()==='2,-6','Incorrect shared parameters');
+    p.readings[1].range=['-4','-4'];
+    check(api.assess(p).state==='incompatible','Missed forbidden zero slope');
+    rejects(()=>api.assess({...p,readings:[p.readings[0],p.readings[0]]}));
+  },
   'simulation'(api){
     for(const method of ['verlet','rk4']){
       const result=api.study({...spring,method});
@@ -70,6 +87,7 @@ export function inventory(){
     for(const file of fs.readdirSync(new URL(entry.name+'/',root)))
       if(file.endsWith('.mjs'))files.push(entry.name+'/'+file);
   }
+  if(!files.includes('myco-numerics/exact.mjs'))files.push('myco-numerics/exact.mjs');
   const sources=files.sort().map(f=>[f,hash(fs.readFileSync(new URL(f,root)))]);
   const runtime={platform:process.platform,arch:process.arch,os:os.release(),cpu:os.cpus()[0]?.model,
     node:process.version,v8:process.versions.v8,binary:hash(fs.readFileSync(process.execPath))};

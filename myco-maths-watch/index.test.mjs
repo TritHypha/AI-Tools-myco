@@ -15,6 +15,7 @@ test('all registered probes pass and an unknown tool cannot silently pass',()=>{
 test('deliberate checker faults are detected',()=>{
   const {names}=inventory();
   for(const [name,bad] of Object.entries({
+    compatibility:{assess:()=>({state:'ambiguous'})},
     simulation:{study:()=>({finalCentre:0,state:'within'})},
     theories:{evaluate:()=>({samples:401,results:[{failures:0},{failures:0}],state:'within'})},
     'quantum-correlations':{example:()=>({S:4,noSignalling:true})},
