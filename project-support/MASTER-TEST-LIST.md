@@ -6,6 +6,10 @@ Use this list to turn a project claim into a reproducible test. It covers mathem
 
 [Wave, particle, entropy, and quantum foundations](WAVE-PARTICLE-AND-QUANTUM-FOUNDATIONS.md) provides domain-specific test checklists and runnable controls.
 
+[Odds and evens fundamentals and tests](ODDS-AND-EVENS-FUNDAMENTALS-AND-TESTS.md) covers parity rules, invariants, graph checks and symmetry.
+
+[Distribution fundamentals in physics](PHYSICS-DISTRIBUTIONS-FUNDAMENTALS-AND-TESTS.md) covers spatial densities, statistical ensembles, detection counts and model controls.
+
 ## Start with these checks
 
 | ID | Check | How to run it | What to retain |
